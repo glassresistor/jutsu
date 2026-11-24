@@ -107,6 +107,12 @@ pub struct Ev<'py> {
     /// mirroring the generated code's closure over the nearest enclosing
     /// function's `context` variable.
     ctxobj: Py<PyAny>,
+    /// True when this interpreter runs a captured defining chain (macro /
+    /// caller closures, slice C-v3b): its stack may contain loop-region
+    /// frames that were live at definition time.  The compiled counterpart is
+    /// an isolated generated function whose calls pass no `_loop_vars`, so
+    /// `call_node` must not collect from captured chains.
+    via_chain: bool,
     /// Compile-time evaluation-context state of the region this interpreter
     /// currently runs (slice C-v6): mirrors the code generator's shared
     /// `EvalContext` object while it visits -- `ae` is its autoescape value,
@@ -163,6 +169,16 @@ pub struct Scope {
     /// chain only -- never across such a boundary into whatever happened to be
     /// live below (slice C-v4b).
     boundary: bool,
+    /// True for frames inside a `for` body region: their compiled counterpart
+    /// carries `loop_frame = True` (inherited by soft children), so `{% set %}`
+    /// stores there land in the generated function's `_loop_vars`, which calls
+    /// pass to `Context.call`.  Never set across a boundary scope.
+    loop_region: bool,
+    /// Names stored here by `{% set %}` statements (the compiled counterpart:
+    /// `pop_assign_tracking` writing `_loop_vars[name] = ref` /
+    /// `_block_vars[name] = ref`).  Loop targets, the `loop` object and block
+    /// parameters are bound through other paths and stay out.
+    stores: std::collections::HashSet<String>,
 }
 
 /// Shared evaluator session.  Everything except the per-interpreter scope
@@ -667,6 +683,7 @@ impl<'py> Ev<'py> {
             flags: RefCell::new(BlkFlags::default()),
             local_only: false,
             ctxobj: ctx.unbind(),
+            via_chain: false,
             aestate: RefCell::new(st),
         })
     }
@@ -694,6 +711,7 @@ impl<'py> Ev<'py> {
             flags: RefCell::new(BlkFlags::default()),
             local_only: false,
             ctxobj,
+            via_chain: true,
             aestate: RefCell::new(aestate),
         }
     }
@@ -741,6 +759,7 @@ impl<'py> Ev<'py> {
             flags: RefCell::new(BlkFlags::default()),
             local_only: true,
             ctxobj,
+            via_chain: false,
             aestate: RefCell::new(aestate),
         }
     }
@@ -1541,8 +1560,54 @@ impl<'py> Ev<'py> {
             (Av::List(a), Av::List(k)) => self.sig(a, k, Some(func.clone()))?,
             _ => return Err(nope("call argument lists")),
         };
+        // Mirror the compiled engine's visit_Call: calls made from a loop body
+        // region pass `_loop_vars`, calls from a block function body pass
+        // `_block_vars`; `Context.call` derives the context for pass_context
+        // callables from them.  Only `{% set %}` stores are collected -- loop
+        // targets, the `loop` object and block parameters are bound through
+        // other paths and stay out, exactly as in the generated code.
+        let scoped: Option<(&'static str, Vec<(String, Py<PyAny>)>)> = {
+            let frames = self.stack.borrow();
+            let mut v: Vec<(String, Py<PyAny>)> = Vec::new();
+            for f in frames.iter() {
+                let sc = f.borrow();
+                if self.local_only || sc.loop_region {
+                    for name in &sc.stores {
+                        if let Some(Some(val)) = sc.slots.get(name) {
+                            v.push((name.clone(), val.clone()));
+                        }
+                    }
+                }
+            }
+            drop(frames);
+            if v.is_empty() {
+                None
+            } else if self.local_only {
+                Some(("_block_vars", v))
+            } else if !self.via_chain {
+                Some(("_loop_vars", v))
+            } else {
+                None
+            }
+        };
         let tup = PyTuple::new(self.py, alist)?;
-        Ok(self.ctx().call_method("call", tup, kw.as_ref())?)
+        match scoped {
+            Some((key, vals)) => {
+                // Shallow-copy the template kwargs: the merged dict is ours to
+                // extend, the original must stay untouched.
+                let mut merged = kw
+                    .as_ref()
+                    .cloned()
+                    .unwrap_or_else(|| PyDict::new(self.py));
+                let d = PyDict::new(self.py);
+                for (n, val) in vals {
+                    d.set_item(n, val.bind(self.py))?;
+                }
+                merged.set_item(key, d)?;
+                Ok(self.ctx().call_method("call", tup, Some(&merged))?)
+            }
+            None => Ok(self.ctx().call_method("call", tup, kw.as_ref())?),
+        }
     }
 
     /// Chained comparison, mirroring python's semantics: operands evaluate
@@ -2005,7 +2070,12 @@ other => Err(nope(other.to_string())),
             };
             slots.insert(name, v);
         }
-        Ok(Scope { slots, boundary: false })
+        Ok(Scope {
+            slots,
+            boundary: false,
+            loop_region: false,
+            stores: std::collections::HashSet::new(),
+        })
     }
 
     fn enter_scope(&self, kinds: &HashMap<String, IK>) -> ERes<()> {
@@ -2016,16 +2086,48 @@ other => Err(nope(other.to_string())),
     }
 
     fn enter_scope_inner(&self, kinds: &HashMap<String, IK>) -> ERes<()> {
-        let sc = self.init_scope(kinds)?;
+        let mut sc = self.init_scope(kinds)?;
+        // Soft / inner frames inherit the loop-region flag from their parent
+        // exactly like the code generator's `Frame.soft()` copies flags.
+        if let Some(top) = self.stack.borrow().last() {
+            sc.loop_region = top.borrow().loop_region;
+        }
         self.stack.borrow_mut().push(Rc::new(RefCell::new(sc)));
         Ok(())
     }
 
+    /// Mark the top scope frame as part of a `for` body region (the compiled
+    /// counterpart frames carry `loop_frame = True`).
+    fn mark_loop_region(&self) {
+        if let Some(frame) = self.stack.borrow().last() {
+            frame.borrow_mut().loop_region = true;
+        }
+    }
+
+    /// Record the names an `Assign` statement stored, in the same frames
+    /// `store_named` wrote them to.  Consumed by `call_node` when building
+    /// `_loop_vars` / `_block_vars` for `Context.call`.
+    fn mark_stored(&self, names: &[String]) {
+        let frames = self.stack.borrow();
+        for name in names {
+            for frame in frames.iter().rev() {
+                let mut sc = frame.borrow_mut();
+                if sc.slots.contains_key(name) {
+                    sc.stores.insert(name.clone());
+                    break;
+                }
+            }
+        }
+    }
+
     /// Enter a scope whose compiled counterpart is a generated function's top
     /// frame (template root or block function): the symbol chain ends there.
+    /// Frame flags reset at the boundary -- a new generated function starts
+    /// with fresh `loop_frame` / `block_frame` state.
     fn enter_boundary_scope(&self, kinds: &HashMap<String, IK>) -> ERes<()> {
         let mut sc = self.init_scope(kinds)?;
         sc.boundary = true;
+        sc.loop_region = false;
         self.stack.borrow_mut().push(Rc::new(RefCell::new(sc)));
         Ok(())
     }
@@ -2258,7 +2360,14 @@ other => Err(nope(other.to_string())),
                     return Err(nope("bad assign node"));
                 }
                 let val = self.node(&args[1])?;
-                self.store_assign(&args[0], val)
+                self.store_assign(&args[0], val)?;
+                // Record which names this statement stored so pass_context
+                // calls see them through `_loop_vars` / `_block_vars`, exactly
+                // like the generated code's `pop_assign_tracking`.
+                let mut names: Vec<String> = Vec::new();
+                self.target_names(&args[0], &mut names);
+                self.mark_stored(&names);
+                Ok(())
             }
             "AssignBlock" => self.exec_assign_block(args),
             "FilterBlock" => self.exec_filter_block(args, out),
@@ -2732,6 +2841,7 @@ other => Err(nope(other.to_string())),
             while let Some(pair_r) = iterated.next() {
                 let (val, loopobj): (Bound<'py, PyAny>, Bound<'py, PyAny>) = pair_r?.extract()?;
                 self.enter_scope(&kinds)?;
+                self.mark_loop_region();
                 self.store_target(&args[0], &val, false)?;
                 {
                     if let Some(frame) = self.stack.borrow().last().cloned() {
@@ -2766,6 +2876,7 @@ other => Err(nope(other.to_string())),
                 self.pop_scope();
                 if pass {
                     self.enter_scope(&kinds)?;
+                    self.mark_loop_region();
                     self.store_target(&args[0], &item, false)?;
                     let res = self.exec_items(&body_of(args), out);
                     self.pop_scope();
@@ -2787,7 +2898,9 @@ other => Err(nope(other.to_string())),
                     _ => return Err(nope("invalid loop target")),
                 };
 
-                let frame = Rc::new(RefCell::new(self.init_scope(&kinds)?)); // ONCE
+                let mut scope = self.init_scope(&kinds)?; // ONCE
+                scope.loop_region = true;
+                let frame = Rc::new(RefCell::new(scope));
                 self.stack.borrow_mut().push(frame.clone());
                 let target_key = target_name.to_string(); // hoist: one allocation, not per iteration
                 let mut it = iter_val.try_iter()?;
@@ -2807,6 +2920,7 @@ other => Err(nope(other.to_string())),
                 while let Some(item_r) = it.next() {
                     let item: Bound<'py, PyAny> = item_r?;
                     self.enter_scope(&kinds)?;
+                    self.mark_loop_region();
                     self.store_target(&args[0], &item, false)?;
                     self.exec_items(&body_of(args), out)?;
                     self.pop_scope();
@@ -2849,6 +2963,7 @@ other => Err(nope(other.to_string())),
         while let Some(pair_r) = iterated.next() {
             let (val, loopobj): (Bound<'py, PyAny>, Bound<'py, PyAny>) = pair_r?.extract()?;
             self.enter_scope(&kinds)?;
+            self.mark_loop_region();
             self.store_target(&args[0], &val, false)?;
             {
                 if let Some(frame) = self.stack.borrow().last().cloned() {

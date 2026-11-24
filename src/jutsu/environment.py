@@ -34,6 +34,7 @@ from .defaults import NEWLINE_SEQUENCE
 from .defaults import TRIM_BLOCKS
 from .defaults import VARIABLE_END_STRING
 from .defaults import VARIABLE_START_STRING
+from .exceptions import TemplateError
 from .exceptions import TemplateNotFound
 from .exceptions import TemplateRuntimeError
 from .exceptions import TemplatesNotFound
@@ -1347,6 +1348,17 @@ class Template:
                 self.environment.rust_render_count += 1
             try:
                 return _rust_eval_serve(self, ctx)
+            except TemplateError:
+                # The engine's own exception family (undefined handlers,
+                # template runtime errors): raised by the very same python
+                # code the compiled engine would run, with identical
+                # arguments.  Propagate it directly instead of discarding
+                # the run and re-rendering -- a second render would double-
+                # fire side effects in user-defined undefined handlers and
+                # filters (logging, counters).  No compiled-template frames
+                # exist to rewrite, so handle_exception only normalizes the
+                # internal frames before re-raising.
+                self.environment.handle_exception()
             except Exception:
                 # R1 (PLAN_C_DONE.md): error paths are recorded, not chased.
                 # The rust evaluator buffers its output and emits nothing
