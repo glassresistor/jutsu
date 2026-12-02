@@ -12,6 +12,8 @@ pub mod parser;
 pub mod pyrepr;
 pub mod unicode_tables;
 pub mod values;
+pub mod rust_filters;
+pub mod rust_tests;
 
 #[cfg(feature = "pyo3")]
 pub mod eval;

@@ -25,6 +25,9 @@ pub enum RValue {
     Str(String),
     Bool(bool),
     None,
+    /// An undefined name (default `Undefined` semantics: renders as the empty
+    /// string, falsy, and errors on arithmetic/comparison).
+    Undefined,
     Int(i128),
     /// Arbitrary-precision integer stored as a decimal string. Populated only
     /// by `from_py` (pyo3 path) for values outside the i128 range; the native
@@ -44,6 +47,7 @@ impl RValue {
     pub fn truthy(&self) -> bool {
         match self {
             RValue::None => false,
+            RValue::Undefined => false,
             RValue::Bool(b) => *b,
             RValue::Int(i) => *i != 0,
             RValue::IntBig(s) => !is_decimal_zero(s),
@@ -51,6 +55,24 @@ impl RValue {
             RValue::Str(s) => !s.is_empty(),
             RValue::List(v) => !v.is_empty(),
             RValue::Dict(d) => !d.is_empty(),
+        }
+    }
+
+    /// Is this value an undefined name?
+    pub fn is_undefined(&self) -> bool {
+        matches!(self, RValue::Undefined)
+    }
+
+    /// Materialise the sequence items for iteration filters (`first`, `last`,
+    /// `reverse`, `list`, `sort`, `join`, `select`...).  A list yields its
+    /// elements; a string yields single-character strings (python `list(str)`);
+    /// undefined iterates empty; anything else is an error.
+    pub fn iter_items(&self) -> Result<Vec<RValue>, EvalErr> {
+        match self {
+            RValue::List(items) => Ok(items.clone()),
+            RValue::Str(s) => Ok(s.chars().map(|c| RValue::Str(c.to_string())).collect()),
+            RValue::Undefined => Ok(Vec::new()),
+            _ => Err(EvalErr::Unsupported("not iterable".into())),
         }
     }
 
@@ -62,6 +84,7 @@ impl RValue {
     pub fn to_str(&self) -> String {
         match self {
             RValue::None => "None".into(),
+            RValue::Undefined => String::new(),
             RValue::Bool(b) => if *b { "True".into() } else { "False".into() },
             RValue::Int(i) => i.to_string(),
             RValue::IntBig(s) => s.clone(),
@@ -200,7 +223,7 @@ impl RValue {
     // ------------------------------------------------------ numeric dispatch
 
     /// Classify a value as a number for arithmetic (bools are ints in python).
-    fn as_num(&self) -> Option<Num> {
+    pub fn as_num(&self) -> Option<Num> {
         match self {
             RValue::Int(i) => Some(Num::Int(*i)),
             RValue::Bool(b) => Some(Num::Int(if *b { 1 } else { 0 })),
@@ -330,7 +353,7 @@ fn py_float_repr(f: f64) -> String {
 
 /// Internal numeric classification for arithmetic.
 #[derive(Clone, Copy)]
-enum Num {
+pub enum Num {
     Int(i128),
     Float(f64),
 }
@@ -361,8 +384,10 @@ fn repeat_str(s: &str, n: i128) -> Result<RValue, EvalErr> {
 }
 
 
-/// Comparison outcome for python ordering operators.
-#[derive(Clone, Copy, PartialEq, Debug)]
+/// Comparison outcome for python ordering operators.  Derives `Ord` in
+/// declaration order (Less < Equal < Greater < Unordered); callers guard on
+/// `!= Unordered` before using the ordering comparisons.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
 pub enum Cmp {
     Less,
     Equal,
@@ -385,6 +410,9 @@ impl From<Ordering> for Cmp {
 pub enum EvalErr {
     ZeroDivision,
     Overflow,
+    /// An operation on an undefined name (default `Undefined` raises).
+    UndefinedOp(String),
+    /// A node/feature outside the native subset -- the evaluator declines.
     Unsupported(String),
 }
 
@@ -393,6 +421,7 @@ impl std::fmt::Display for EvalErr {
         match self {
             EvalErr::ZeroDivision => write!(f, "division by zero"),
             EvalErr::Overflow => write!(f, "integer overflow"),
+            EvalErr::UndefinedOp(s) => write!(f, "'{}' on an undefined value", s),
             EvalErr::Unsupported(s) => write!(f, "unsupported: {}", s),
         }
     }
@@ -428,6 +457,9 @@ impl RValue {
     pub fn to_py<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
         match self {
             RValue::None => Ok(py.None().bind(py).clone()),
+            // Unreachable on the pyo3 path (literals are always concrete values);
+            // mapped so the match stays exhaustive.
+            RValue::Undefined => Ok(py.None().bind(py).clone()),
             RValue::Bool(b) => Ok((*b).into_bound_py_any(py)?),
             RValue::Int(i) => match i64::try_from(*i) {
                 // fast path for the i64 range; beyond that, via int(str)
