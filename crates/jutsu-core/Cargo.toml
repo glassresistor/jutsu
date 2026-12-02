@@ -5,7 +5,9 @@ edition = "2021"
 
 [lib]
 name = "_jutsu"
-crate-type = ["cdylib"]
+# cdylib for the python extension (maturin); rlib so the non-pyo3 build can be
+# linked into the WASM target as a dependency (see docs/PROCESS_E.md).
+crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 pyo3 = { version = "0.23", features = ["extension-module", "py-clone"], optional = true }

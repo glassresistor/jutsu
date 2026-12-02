@@ -953,7 +953,12 @@ impl<'py> Ev<'py> {
             Av::Str(s) => Ok(PyString::new(self.py, s).into_any()),
             Av::Bool(b) => Ok((*b).into_bound_py_any(self.py)?),
             Av::NoneV => Ok(self.none()),
-            Av::Val(o) => Ok(o.bind(self.py).clone()),
+            // numeric literal carried as a native RValue; rebuild the python
+            // object at this single seam (see values.rs `to_py`).
+            Av::Val(v) => {
+                let r = v.to_py(self.py)?;
+                Ok(r)
+            }
             Av::Join(items) => {
                 let mut buf = String::new();
                 for it in items {

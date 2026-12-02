@@ -8,10 +8,22 @@
 
 #![allow(dead_code)]
 
-use pyo3::prelude::*;
+#[cfg(feature = "pyo3")]
 use std::sync::Arc;
 
 use crate::pyrepr::py_repr_str;
+use crate::values::RValue;
+
+/// Stored lexer-error payload.  On the pyo3 path this is the exact python
+/// exception args (re-raised verbatim for byte-exact error parity); on the
+/// non-pyo3/WASM path it is an unconstructible marker -- that path tokenizes in
+/// rust and handles `LexError` directly, never passing a stored error into the
+/// parser.  The alias keeps the field type stable across features.
+#[cfg(feature = "pyo3")]
+pub type LexErrStore = Arc<pyo3::Py<pyo3::PyAny>>;
+#[cfg(not(feature = "pyo3"))]
+#[derive(Clone, Debug)]
+pub struct LexErrStore;
 
 /// Error kinds: `Syntax` maps to TemplateSyntaxError, `Assert` to
 /// TemplateAssertionError (raised e.g. for imports starting with "_").
@@ -36,7 +48,7 @@ pub struct ParseErr {
     pub lineno: Option<u32>,
     pub cls: ErrCls,
     /// Set when the error must be re-raised from stored python exception args.
-    pub lexerr: Option<Arc<Py<PyAny>>>,
+    pub lexerr: Option<LexErrStore>,
 }
 
 impl ParseErr {
@@ -44,7 +56,7 @@ impl ParseErr {
         ParseErr { message: msg.into(), lineno, cls: ErrCls::Syntax, lexerr: None }
     }
 
-    pub fn from_lex(args: &Arc<Py<PyAny>>) -> Self {
+    pub fn from_lex(args: &LexErrStore) -> Self {
         ParseErr {
             message: String::new(),
             lineno: None,
@@ -54,12 +66,12 @@ impl ParseErr {
     }
 }
 
-/// Token value carrier. `Num` holds the original python object untouched.
-/// Wrapped in Arc so tokens can be cloned without touching the GIL.
+/// Token value carrier. `Num` holds a native numeric `RValue` (the pyo3 path
+/// converts python numbers into it at the boundary, see lib.rs `to_ptokens`).
 #[derive(Clone)]
 pub enum PV {
     Str(String),
-    Num(Arc<Py<PyAny>>),
+    Num(RValue),
 }
 
 #[derive(Clone)]
@@ -110,8 +122,8 @@ pub enum Av {
     NoneV,
     /// plain python tuple -> ("__tup__", [...])   (FromImport names entries)
     Tuple(Vec<Av>),
-    /// pass-through literal object -> ("__val__", obj)
-    Val(Arc<Py<PyAny>>),
+    /// pass-through numeric literal -> ("__val__", RValue)
+    Val(RValue),
     /// deferred ''.join of string parts -> ("__joinstr__", [...])
     Join(Vec<Av>),
 }
@@ -229,11 +241,11 @@ pub struct RtParser {
     /// Pending lexer error (the python `TemplateSyntaxError` args tuple).  When
     /// set, the token iterator raises instead of yielding EOF -- reproduce that
     /// by failing at the fetch that would have produced EOF.
-    lexerr: Option<Arc<Py<PyAny>>>,
+    lexerr: Option<LexErrStore>,
 }
 
 impl RtParser {
-    pub fn new(toks: Vec<PToken>, lexerr: Option<Arc<Py<PyAny>>>) -> Self {
+    pub fn new(toks: Vec<PToken>, lexerr: Option<LexErrStore>) -> Self {
         RtParser {
             toks,
             i: 0,
