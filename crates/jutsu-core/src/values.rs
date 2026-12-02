@@ -41,6 +41,19 @@ pub enum RValue {
 }
 
 impl RValue {
+    /// Parse a numeric literal string by its lexer token type (the wrap step on
+    /// the non-pyo3 path). Integer overflow is preserved as `IntBig`.
+    pub fn from_str_num(s: &str, ttype: &str) -> RValue {
+        if ttype == "float" {
+            RValue::Float(s.parse().unwrap_or(0.0))
+        } else {
+            match s.parse::<i128>() {
+                Ok(i) => RValue::Int(i),
+                Err(_) => RValue::IntBig(s.to_string()),
+            }
+        }
+    }
+
     // ------------------------------------------------------------------ truthy
 
     /// Python `bool(value)` rules. Floats: NaN is falsy (CPython), -inf truthy.
@@ -285,6 +298,21 @@ impl RValue {
                 Ok(RValue::Float(py_mod(fa, fb)))
             }
         }
+    }
+
+    /// Python `**`. int ** non-negative-int stays int (overflow raises); anything
+    /// else is float. Non-numeric operands are unsupported.
+    pub fn pow(&self, other: &RValue) -> Result<RValue, EvalErr> {
+        let (a, b) = match (self.as_num(), other.as_num()) {
+            (Some(x), Some(y)) => (x, y),
+            _ => return Err(EvalErr::Unsupported("power of a non-number".into())),
+        };
+        if let (Num::Int(bi), Num::Int(ei)) = (a, b) {
+            if ei >= 0 {
+                return bi.checked_pow(ei as u32).map(RValue::Int).ok_or(EvalErr::Overflow);
+            }
+        }
+        Ok(RValue::Float(f64_of(a).powf(f64_of(b))))
     }
 
     /// Python unary `-`.

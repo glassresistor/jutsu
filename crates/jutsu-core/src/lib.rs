@@ -12,6 +12,7 @@ pub mod parser;
 pub mod pyrepr;
 pub mod unicode_tables;
 pub mod values;
+pub mod wrap;
 pub mod rust_filters;
 pub mod rust_tests;
 
