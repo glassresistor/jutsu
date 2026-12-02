@@ -1,0 +1,73 @@
+name: Phase E (JS / WASM)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "js/**"
+      - "wasm/**"
+      - "crates/jutsu-core/**"
+      - "scripts/build_js.sh"
+      - "scripts/build_wasm.sh"
+      - "scripts/diff_rust_render.py"
+  pull_request:
+    paths:
+      - "js/**"
+      - "wasm/**"
+      - "crates/jutsu-core/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # JS layer: value bridge / filters / tests / Environment scaffold.
+  # ---------------------------------------------------------------------------
+  js-tests:
+    name: @jutsu/core (node --test)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Run JS suite
+        run: bash scripts/build_js.sh
+
+  # ---------------------------------------------------------------------------
+  # Pure-Rust core (no pyo3) + native value/filter/test/evaluator tests,
+  # plus the wasm32 compile check and the python-vs-rust differential.
+  # ---------------------------------------------------------------------------
+  rust-wasm:
+    name: pure-rust core + WASM + differential
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Rust
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustup target add wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - name: Build core without pyo3 + native unit tests + wasm32 compile
+        run: bash scripts/build_wasm.sh
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install python deps
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install markupsafe jinja2
+      - name: Differential (rust engine vs python jutsu)
+        env:
+          PYTHONPATH: src
+        run: python scripts/diff_rust_render.py
