@@ -18,6 +18,10 @@ echo "== 2. native value/filter/test/evaluator unit tests (host) =="
 if [[ "${1:-}" != "--skip-wasm" ]]; then
   echo "== 3. WASM binding compiles to wasm32-unknown-unknown =="
   (cd wasm && cargo build --release --target wasm32-unknown-unknown)
+
+  echo "== 4. publish the module into js/dist for the JS layer + differential =="
+  mkdir -p js/dist
+  cp wasm/target/wasm32-unknown-unknown/release/jutsu_wasm.wasm js/dist/jutsu_wasm.wasm
 fi
 
 echo "== OK: Phase E rust/wasm layers build and test green =="

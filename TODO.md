@@ -259,7 +259,7 @@ PLAN_D_PARALLEL.md for file ownership, conflict matrix and waves.
       evidence.
 
 ## Phase E -- JavaScript / wasm packaging
-* [ ] slice E0 (PLAN_JS.md): JS scaffold + value bridge.  Status
+* [X] slice E0 (PLAN_JS.md): JS scaffold + value bridge.  Status
       2026-11-04 (in progress, crash-recovery sweep completed what survived):
       the interrupted session's pending `js/src/values.mjs` edit landed with
       filters, tests registry, environment shell, index surface, node test
@@ -267,16 +267,49 @@ PLAN_D_PARALLEL.md for file ownership, conflict matrix and waves.
       captured goldens including negative list subscripts (gi-list-neg/
       gi-list-neg-oob: python getitem is obj[argument], so JS tryItem now
       wraps negatives as the engine does).  Node suite green at 156.
-      Remaining before E0 closes: pass-kind and lookup-matrix rule suites
-      beyond what golden replays already cover.
-* [ ] split pyo3 glue behind cargo feature `python`; core API becomes pure rust
-      (`lexer::tokenize`, `parser::parse` -> AST enum, `render(cfg, ast, ctx)`)
-* [ ] `jutsu-wasm` crate: wasm-bindgen wrapper exposing compile/render with a
-      JS-side value bridge; minimal JS `Environment` equivalent (filters subset:
-      upper/lower/join/length/default/escape...) -- full parity later
+      Closed 2026-12-03: pass-kind + lookup-matrix rule suites added
+      (`js/test/pass-kind.test.mjs`, `js/test/lookup-matrix.test.mjs`); the
+      lookup matrix exposed and fixed a real `.length` leak on arrays (newer
+      V8 reports it as an own key) -- built-in Array.prototype members are now
+      never resolved as attributes.  Node suite green at 181.
+* [X] split pyo3 glue behind cargo feature `python`; core API becomes pure rust
+      (`lexer::tokenize`, `parser::parse` -> AST enum, `render(cfg, ast, ctx)`).
+      Done (E1): pyo3 is a default-on cargo feature; `cargo build
+      --no-default-features` compiles the pure-Rust core with no CPython.  The
+      native render entry is `rust_eval::render(source, vars, autoescape)`.
+* [X] `jutsu-wasm` crate exposing compile/render over a JS-side value bridge;
+      minimal JS `Environment` equivalent (filters subset: upper/lower/join/
+      length/default/escape...) -- full parity later.  Done (E5/E6): the
+      pure-Rust evaluator is `crates/jutsu-core/src/rust_eval.rs` (tree-walks
+      the shared `Av` over native `RValue` + native filters/tests); the wasm
+      crate re-exports that core via a hand-written FFI boundary (`wasm/src/
+      ffi.rs`, no wasm-bindgen CLI offline) exposing `render(source, vars)`.
+      Builds to wasm32-unknown-unknown; differential vs python jutsu is 59/59
+      byte-for-byte (`scripts/diff_rust_render.py`).
+* [X] hotswap jinja2 (D-E8): `import jinja2` resolves to the rust-served
+      engine.  Done: opt-in meta-path alias in `src/jutsu/hotswap.py`
+      (`jinja2`/`jinja2.*` -> `jutsu`/`jutsu.*`, same module object) with
+      `enable()`/`disable()` + `JUTSU_HOTSWAP_JINJA2=1`; documented in
+      `docs/HOTSWAP_JINJA2.md`; verified by `scripts/check_hotswap.py` (CI job).
+* [X] differential + hotswap wired into the pytest suite.  Done:
+      `tests/test_wasm_differential.py` reuses the canonical corpus from
+      `scripts/diff_rust_render.py` and asserts python jutsu == WASM rust
+      byte-for-byte (skips where node/the wasm module are absent); 
+      `tests/test_hotswap.py` proves the jinja2->jutsu alias in a fresh
+      subprocess plus the enable/disable mechanics.  Both run in CI's rust-wasm
+      job (`python -m pytest tests/test_wasm_differential.py tests/
+      test_hotswap.py`) and skip cleanly elsewhere.
 * [ ] node package (`@jutsu/core`) + web bundle from same crate; tests via
       wasm-pack test; document that python filters/extensions are NOT available
-      in JS (parity caveat)
+      in JS (parity caveat).  Status: `@jutsu/core` renders a real template
+      through the attached WASM backend in Node without python (E2 gate met);
+      hand-rolled wasm-pack-style test matrix DONE (`js/test/wasm-matrix.test.mjs`
+      + `wasm-matrix.json`, generated from python jutsu over the canonical
+      corpus via `scripts/gen_matrix.py` -- 59 rows, byte-for-byte).  Remaining:
+      the single-file browser web bundle (blocked offline -- needs a bundler /
+      wasm-pack; the `.wasm` is already zero-import and browser-loadable, only
+      the Node-specific loader glue in `js/src/wasm-backend.mjs` would need an
+      isomorphic fetch-based path) and a written parity-caveat note.
 
 ## Phase F -- packaging / release engineering
 * [ ] CI matrix: build wheels for manylinux/macos/windows + sdist, run rust

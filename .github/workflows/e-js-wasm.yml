@@ -32,7 +32,7 @@ jobs:
   # JS layer: value bridge / filters / tests / Environment scaffold.
   # ---------------------------------------------------------------------------
   js-tests:
-    name: @jutsu/core (node --test)
+    name: "@jutsu/core (node --test)"
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -71,3 +71,21 @@ jobs:
         env:
           PYTHONPATH: src
         run: python scripts/diff_rust_render.py
+      # Now that js/dist/jutsu_wasm.wasm exists, run the JS suite so the
+      # wasm-backend tests (which skip when the module is absent) actually run.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: JS suite incl. WASM backend (node --test)
+        run: bash scripts/build_js.sh
+      # Wire the differential + hotswap checks into the pytest suite so they run
+      # as part of `python -m pytest` too (not only via standalone scripts).
+      # conftest imports trio, so install it alongside pytest.
+      - name: Install pytest deps for the wired-in suites
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install pytest trio markupsafe jinja2
+      - name: Wired-in differential + hotswap suites (pytest)
+        env:
+          PYTHONPATH: src
+        run: python -m pytest tests/test_wasm_differential.py tests/test_hotswap.py -q

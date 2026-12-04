@@ -4,13 +4,16 @@
 name = "jutsu-wasm"
 version = "0.1.0"
 edition = "2021"
-description = "WASM bindings for the jutsu template lexer"
+description = "WASM bindings for the jutsu template engine (pure-Rust, no pyo3)"
 
 [lib]
 crate-type = ["cdylib", "rlib"]
 
+# The wasm crate re-exports the *same* pure-Rust core the Python extension uses,
+# built without the pyo3 feature so it needs no CPython.  jutsu-core has zero
+# external dependencies in this mode, so the whole wasm build is offline.
 [dependencies]
-wasm-bindgen = "0.2"
+jutsu-core = { path = "../crates/jutsu-core", default-features = false }
 
 [profile.release]
 opt-level = "s"

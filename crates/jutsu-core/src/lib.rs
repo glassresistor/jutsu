@@ -7,12 +7,14 @@
 //! build needs no CPython; the pyo3 boundary converts at `to_ptokens` /
 //! `av_to_py`.
 
+pub mod json;
 pub mod lexer;
 pub mod parser;
 pub mod pyrepr;
 pub mod unicode_tables;
 pub mod values;
 pub mod wrap;
+pub mod rust_eval;
 pub mod rust_filters;
 pub mod rust_tests;
 

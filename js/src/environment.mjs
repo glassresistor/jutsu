@@ -265,9 +265,13 @@ function tryAttr(obj, name, env) {
       typeof obj === "string" || typeof obj === "number" ||
       typeof obj === "boolean" || typeof obj === "bigint") {
     // custom-props on plain-object-shaped instances handled below; built-ins
-    // expose nothing here.
+    // expose nothing here.  A property assigned onto the array resolves only if
+    // it is genuinely own, not a positional index, and NOT a built-in Array
+    // prototype member -- newer V8 reports `length` as an own (non-enumerable)
+    // key, so hasOwnProperty alone would leak `.length`; `name in
+    // Array.prototype` blocks every built-in prop/method (python list has none).
     if (Array.isArray(obj) && Object.prototype.hasOwnProperty.call(obj, name) &&
-        !/^(?:0|[1-9]\d*)$/.test(name))
+        !/^(?:0|[1-9]\d*)$/.test(name) && !(name in Array.prototype))
       return obj[name]; // only a property explicitly assigned onto the array;
     // positional indices are NOT attributes (python list['0'] is undefined,
     // golden-pinned as gi-list-str)

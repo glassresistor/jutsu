@@ -578,3 +578,73 @@ golden replays cover were in flight when this session's own writes began
 dropping mid-line; they are left out rather than committed half-written, so
 later sessions must treat E0 as still open (TODO.md Phase E carries the
 status).  The inert placeholder js/test/debug_int.mjs stays untracked.
+
+## Working state (2026-12-03): Phase E slices E5/E6/E7 + JS rule suites landed
+
+The pure-Rust engine and its WASM/JS surface are now built and verified
+end-to-end.  All of the following were done in this session and re-verified on a
+clean rebuild:
+
+* **E5 -- pure-Rust evaluator** (`crates/jutsu-core/src/rust_eval.rs`, new):
+  a standalone tree-walker over the shared `Av` AST using native `RValue` + the
+  existing native filters/tests (no pyo3, no host runtime).  Serves the
+documented subset -- expressions (consts, names, int-preserving arithmetic,
+  short-circuit bools, chained comparisons + membership, ternary, `~` concat,
+  list/dict literals, `.attr`/`[key]`/slices, native filters/tests, `range`) and
+  statements (text output, `{% set %}` name+tuple targets, `{% if/elif/else %}`,`
+  `{% for %}` with else + per-item if).  Declines everything outside it with a
+  typed error (R1: never render a wrong answer) -- cross-template nodes,
+  blocks/macros/callblocks, `{% with %}`, set-blocks, recursive loops, tuple
+  values, keyword/dynamic calls.  Backed by `crates/jutsu-core/src/json.rs`
+  (a dependency-free JSON -> `RValue` decoder for the WASM var boundary).
+* **E6 -- WASM render binding + JS wiring** (`wasm/src/ffi.rs`,
+  `js/src/wasm-backend.mjs`, new): the wasm crate re-exports the pure-Rust core
+  via a hand-written FFI boundary exposing `render(source, vars) -> String`
+  (hand-written because the build env has no wasm-bindgen CLI and no network --
+  decision D-E1).  Builds to wasm32-unknown-unknown; the JS loader instantiates
+  it directly and is attachable as a selectable Environment backend.
+  **Differential: `scripts/diff_rust_render.py` renders 59 templates through
+  python jutsu AND the WASM engine in Node -- all 59 match byte-for-byte.**
+* **E7 -- hotswap jinja2** (`src/jutsu/hotswap.py`, `docs/HOTSWAP_JINJA2.md`,
+  new): opt-in meta-path alias mapping `jinja2`/`jinja2.*` -> `jutsu`/`jutsu.*`
+  (same module object, so identity checks hold), with `enable()`/`disable()` and
+  `JUTSU_HOTSWAP_JINJA2=1`.  Verified by `scripts/check_hotswap.py` (a CI job).
+* **JS rule suites** (`js/test/pass-kind.test.mjs`,
+  `js/test/lookup-matrix.test.mjs`, new): pin first-arg injection for each
+  `pass` mode and the full getitem/getattr matrix.  The lookup matrix exposed a
+  real bug -- Node v26/V8 reports array `.length` as an own key, so
+  `getattr([1,2], "length")` was leaking `2`; fixed in `js/src/environment.mjs`
+  by also blocking names on `Array.prototype` (python lists have no `.length`).
+
+Verification (all green on a clean rebuild): `cargo test --no-default-features`
+55 passed; wasm32 build ok; wasm FFI host tests 5 passed; `node --test` **181
+passed**; differential 59/59 byte-for-byte; hotswap check all pass.  The pyo3
+default lib still compiles (E1 gate).  TODO.md Phase E checkboxes updated to
+match; the node-package item stays open for the web bundle + wasm-pack test
+matrix (blocked offline).
+
+### Follow-up (same day): differential + hotswap wired into pytest, JS matrix added
+
+On top of the above, the parity checks are now part of `python -m pytest` (not
+only standalone scripts), and a hand-rolled wasm-pack-style test matrix was
+added to the JS layer:
+
+* **`tests/test_wasm_differential.py`** -- imports the canonical corpus +
+  renderers from `scripts/diff_rust_render.py` (one list to maintain) and asserts
+  python jutsu == WASM rust byte-for-byte.  Skips where node/the wasm module are
+  absent, so it runs only in CI's rust-wasm job.
+* **`tests/test_hotswap.py`** -- proves the jinja2->jutsu alias in a fresh
+  subprocess (identity, `from ... import`, submodule following, render-through-
+  alias, env-var self-enable, disable) plus an in-process enable/disable
+  mechanics test that never imports jinja2.
+* **CI** (`e-js-wasm.yml` rust-wasm job): now installs pytest+trio and runs
+  `python -m pytest tests/test_wasm_differential.py tests/test_hotswap.py`, so
+  both suites actually execute in CI.  Also fixed a pre-existing invalid-YAML
+  job name (`@jutsu/core ...`) that PyYAML rejected by quoting it.
+* **`js/test/wasm-matrix.test.mjs`** + `wasm-matrix.json` -- a data-driven
+  parity table (59 rows generated from python jutsu over the canonical corpus via
+  `scripts/gen_matrix.py`); the JS test renders every row through the WASM
+  backend and asserts byte-for-byte.  Node suite is now **183** passed.
+
+Everything above re-verified green on a clean rebuild (native 55, wasm FFI 5,
+node 183, differential 59/59, hotswap all pass).

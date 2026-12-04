@@ -13,3 +13,4 @@ export {
 export { FILTERS, ABSENT_FILTERS } from "./filters.mjs";
 export { TESTS, ABSENT_TESTS } from "./tests.mjs";
 export { Environment } from "./environment.mjs";
+export { loadWasmBackend, jutsuWasmBackend } from "./wasm-backend.mjs";

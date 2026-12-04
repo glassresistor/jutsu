@@ -1,0 +1,441 @@
+[
+  {
+    "t": "hello world",
+    "v": {},
+    "ae": false,
+    "expected": "hello world"
+  },
+  {
+    "t": "a\nb\nc",
+    "v": {},
+    "ae": false,
+    "expected": "a\nb\nc"
+  },
+  {
+    "t": "{{ name }}!",
+    "v": {
+      "name": "world"
+    },
+    "ae": false,
+    "expected": "world!"
+  },
+  {
+    "t": "[{{ missing }}]",
+    "v": {},
+    "ae": false,
+    "expected": "[]"
+  },
+  {
+    "t": "{{ 42 }}",
+    "v": {},
+    "ae": false,
+    "expected": "42"
+  },
+  {
+    "t": "{{ -7 }}",
+    "v": {},
+    "ae": false,
+    "expected": "-7"
+  },
+  {
+    "t": "{{ 3.5 }}",
+    "v": {},
+    "ae": false,
+    "expected": "3.5"
+  },
+  {
+    "t": "{{ 1 + 2 }}",
+    "v": {},
+    "ae": false,
+    "expected": "3"
+  },
+  {
+    "t": "{{ 7 / 2 }}",
+    "v": {},
+    "ae": false,
+    "expected": "3.5"
+  },
+  {
+    "t": "{{ 7 // 2 }}",
+    "v": {},
+    "ae": false,
+    "expected": "3"
+  },
+  {
+    "t": "{{ -7 // 2 }}",
+    "v": {},
+    "ae": false,
+    "expected": "-4"
+  },
+  {
+    "t": "{{ 7 % 3 }}",
+    "v": {},
+    "ae": false,
+    "expected": "1"
+  },
+  {
+    "t": "{{ -7 % 3 }}",
+    "v": {},
+    "ae": false,
+    "expected": "2"
+  },
+  {
+    "t": "{{ 2 ** 10 }}",
+    "v": {},
+    "ae": false,
+    "expected": "1024"
+  },
+  {
+    "t": "{{ x * 3 + 1 }}",
+    "v": {
+      "x": 4
+    },
+    "ae": false,
+    "expected": "13"
+  },
+  {
+    "t": "{{ 'a' ~ 'b' }}",
+    "v": {},
+    "ae": false,
+    "expected": "ab"
+  },
+  {
+    "t": "{{ 1 ~ '-' ~ 2 }}",
+    "v": {},
+    "ae": false,
+    "expected": "1-2"
+  },
+  {
+    "t": "{{ 'yes' if n > 5 else 'no' }}",
+    "v": {
+      "n": 9
+    },
+    "ae": false,
+    "expected": "yes"
+  },
+  {
+    "t": "{{ 'yes' if n > 5 else 'no' }}",
+    "v": {
+      "n": 1
+    },
+    "ae": false,
+    "expected": "no"
+  },
+  {
+    "t": "{{ 1 == 1 and 2 < 3 }}",
+    "v": {},
+    "ae": false,
+    "expected": "True"
+  },
+  {
+    "t": "{{ not false }}",
+    "v": {},
+    "ae": false,
+    "expected": "True"
+  },
+  {
+    "t": "{{ 'ok' if 1 < 2 < 3 else 'no' }}",
+    "v": {},
+    "ae": false,
+    "expected": "ok"
+  },
+  {
+    "t": "{{ n if n else 'nope' }}",
+    "v": {
+      "n": 0
+    },
+    "ae": false,
+    "expected": "nope"
+  },
+  {
+    "t": "{{ 2 in xs }}",
+    "v": {
+      "xs": [
+        1,
+        2,
+        3
+      ]
+    },
+    "ae": false,
+    "expected": "True"
+  },
+  {
+    "t": "{{ 9 in xs }}",
+    "v": {
+      "xs": [
+        1,
+        2,
+        3
+      ]
+    },
+    "ae": false,
+    "expected": "False"
+  },
+  {
+    "t": "{{ 'a' in 'banana' }}",
+    "v": {},
+    "ae": false,
+    "expected": "True"
+  },
+  {
+    "t": "{{ x|upper }}",
+    "v": {
+      "x": "hi"
+    },
+    "ae": false,
+    "expected": "HI"
+  },
+  {
+    "t": "{{ x|lower }}",
+    "v": {
+      "x": "HI"
+    },
+    "ae": false,
+    "expected": "hi"
+  },
+  {
+    "t": "{{ x|length }}",
+    "v": {
+      "x": [
+        1,
+        2,
+        3
+      ]
+    },
+    "ae": false,
+    "expected": "3"
+  },
+  {
+    "t": "{{ x|int }}",
+    "v": {
+      "x": "42"
+    },
+    "ae": false,
+    "expected": "42"
+  },
+  {
+    "t": "{{ x|float }}",
+    "v": {
+      "x": "3.5"
+    },
+    "ae": false,
+    "expected": "3.5"
+  },
+  {
+    "t": "{{ x|default('z') }}",
+    "v": {},
+    "ae": false,
+    "expected": "z"
+  },
+  {
+    "t": "{{ [1, 2, 3]|join(', ') }}",
+    "v": {},
+    "ae": false,
+    "expected": "1, 2, 3"
+  },
+  {
+    "t": "{{ [3, 1, 2]|sort|join('-') }}",
+    "v": {},
+    "ae": false,
+    "expected": "1-2-3"
+  },
+  {
+    "t": "{{ x|first }}",
+    "v": {
+      "x": [
+        10,
+        20
+      ]
+    },
+    "ae": false,
+    "expected": "10"
+  },
+  {
+    "t": "{{ x|last }}",
+    "v": {
+      "x": [
+        10,
+        20
+      ]
+    },
+    "ae": false,
+    "expected": "20"
+  },
+  {
+    "t": "{{ '42'|int + 1 }}",
+    "v": {},
+    "ae": false,
+    "expected": "43"
+  },
+  {
+    "t": "{{ 'y' if x is defined else 'n' }}",
+    "v": {
+      "x": 1
+    },
+    "ae": false,
+    "expected": "y"
+  },
+  {
+    "t": "{{ 'y' if x is undefined else 'n' }}",
+    "v": {},
+    "ae": false,
+    "expected": "y"
+  },
+  {
+    "t": "{{ 3 is odd }}",
+    "v": {},
+    "ae": false,
+    "expected": "True"
+  },
+  {
+    "t": "{{ 4 is even }}",
+    "v": {},
+    "ae": false,
+    "expected": "True"
+  },
+  {
+    "t": "{{ 2 > 1 }}",
+    "v": {},
+    "ae": false,
+    "expected": "True"
+  },
+  {
+    "t": "{% set y = 2 * 3 %}{{ y }}",
+    "v": {},
+    "ae": false,
+    "expected": "6"
+  },
+  {
+    "t": "{% set a, b = [1, 2] %}{{ a }}-{{ b }}",
+    "v": {},
+    "ae": false,
+    "expected": "1-2"
+  },
+  {
+    "t": "{% if n > 5 %}big{% elif n > 2 %}mid{% else %}small{% endif %}",
+    "v": {
+      "n": 9
+    },
+    "ae": false,
+    "expected": "big"
+  },
+  {
+    "t": "{% if n > 5 %}big{% elif n > 2 %}mid{% else %}small{% endif %}",
+    "v": {
+      "n": 3
+    },
+    "ae": false,
+    "expected": "mid"
+  },
+  {
+    "t": "{% if n > 5 %}big{% elif n > 2 %}mid{% else %}small{% endif %}",
+    "v": {
+      "n": 1
+    },
+    "ae": false,
+    "expected": "small"
+  },
+  {
+    "t": "{% for x in xs %}{{ x }}{% endfor %}",
+    "v": {
+      "xs": [
+        "a",
+        "b",
+        "c"
+      ]
+    },
+    "ae": false,
+    "expected": "abc"
+  },
+  {
+    "t": "{% for x in xs %}{{ x }}{% else %}none{% endfor %}",
+    "v": {
+      "xs": []
+    },
+    "ae": false,
+    "expected": "none"
+  },
+  {
+    "t": "{% for x in xs if x > 2 %}{{ x }}{% endfor %}",
+    "v": {
+      "xs": [
+        1,
+        2,
+        3,
+        4
+      ]
+    },
+    "ae": false,
+    "expected": "34"
+  },
+  {
+    "t": "{% for i in range(3) %}{{ i }}{% endfor %}",
+    "v": {},
+    "ae": false,
+    "expected": "012"
+  },
+  {
+    "t": "{% for i in range(2, 5) %}{{ i }}{% endfor %}",
+    "v": {},
+    "ae": false,
+    "expected": "234"
+  },
+  {
+    "t": "{{ [1, 2, 3]|join(', ') }}",
+    "v": {},
+    "ae": false,
+    "expected": "1, 2, 3"
+  },
+  {
+    "t": "{{ {'a': 7}['a'] }}",
+    "v": {},
+    "ae": false,
+    "expected": "7"
+  },
+  {
+    "t": "{{ xs[0] }}",
+    "v": {
+      "xs": [
+        "a",
+        "b"
+      ]
+    },
+    "ae": false,
+    "expected": "a"
+  },
+  {
+    "t": "{{ xs[-1] }}",
+    "v": {
+      "xs": [
+        "a",
+        "b"
+      ]
+    },
+    "ae": false,
+    "expected": "b"
+  },
+  {
+    "t": "{{ d['k'] }}",
+    "v": {
+      "d": {
+        "k": 5
+      }
+    },
+    "ae": false,
+    "expected": "5"
+  },
+  {
+    "t": "{{ x }}",
+    "v": {
+      "x": "<a>&'b'"
+    },
+    "ae": true,
+    "expected": "&lt;a&gt;&amp;&#39;b&#39;"
+  },
+  {
+    "t": "{% for c in '<&>'|list %}{{ c }}{% endfor %}",
+    "v": {},
+    "ae": true,
+    "expected": "&lt;&amp;&gt;"
+  }
+]
