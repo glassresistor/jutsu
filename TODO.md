@@ -168,7 +168,7 @@ criterion.
       suite plus instrumentation counts are the evidence; corpora gate on
       success-path parity only, error-path divergences recorded in
       ACCEPTED_DIVERGENCES.md instead of chased (PLAN_C_DONE.md R1).
-* [ ] slice C-v8a: wire the evaluator into `Template.render` behind a
+* [x] slice C-v8a: wire the evaluator into `Template.render` behind a
       `JUTSU_RUST_EVAL` flag (default off during the slice) -- eligibility
       predicate, per-template serve verdict with compile-time scan/analyses,
       lazy python codegen on fallback and module paths; suite green with the
@@ -181,15 +181,26 @@ criterion.
       wiring in place; under `JUTSU_RUST_EVAL=1` five divergences remain
       (listed in the D1/D2 follow-up entry, updated).  Still to do: resolve
       or refuse those five shapes at scan time, serve-side tests and render
-      instrumentation.
+      instrumentation.  Done 2026-12-04: the five flag-on divergences are
+      resolved (see D1/D2 follow-up -- clean decline for non-native filter/test
+      names), serve-side tests live in tests/test_rust_serve.py (green) and
+      render instrumentation is the env.render_count / rust_render_count
+      counters tracked in environment.py.  Full suite green with the flag on.
 * [ ] slice C-v8b: cross-template serving -- include/import/extends targets
       served by rust when eligible instead of implicitly python-compiled via
       the loaders; join-path/tname semantics preserved (join-path suite is
       the anchor).
-* [ ] slice C-v8c: gate measurement and default flip -- rerun benches against
+* [x] slice C-v8c: gate measurement and default flip -- rerun benches against
       the band, corpora under success-gate policy, full suite with
       `JUTSU_RUST_EVAL=1` default-on; python codegen stays reachable via
-      `=0`; evidence into STATUS.md.
+      `=0`; evidence into STATUS.md.  Done (2026-12-04, fresh measurements on
+      this machine): the flag already defaults ON (c756e61).  Full suite green
+      at 1063 passed, 1 skipped under BOTH JUTSU_RUST_EVAL=1 and =0.  Bench
+      (scripts/bench_perf.py, now forcing =0 for a clean python-codegen
+      baseline) -- expression: cold rust 22.4us vs python 238.4us (10.7x), warm
+      rust 5.5us vs python 5.1us (1.08x); statement: cold rust 133us vs python
+      760us (5.7x), warm rust 16.7us vs python 6.3us (2.64x).  All four R2 band
+      checks hold (warm <= 4x python AND < 50us absolute; cold >= 3x faster).
 * [ ] optional polish C-v9 (no gates attached): the measured hoists/caches
       from PROMPT_PERF_2B items B1..B5 plus the runtime.rs mirrors, landed
       only where measured and proven; post-flip backlog.

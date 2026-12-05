@@ -561,6 +561,27 @@ calls fire once) and output; the pass_context trio and `test_runtime_error`
 resolve through the same scan/decline path.  The flag-on path is therefore fully
 green, so the D1/D2 follow-up item in TODO.md is closed.
 
+## Phase C close-out: C-v8a + C-v8c landed (2026-12-04)
+
+With the five flag-on divergences resolved (above), slices C-v8a and C-v8c are
+closed; only C-v8b (cross-template serving) remains open in Phase C.
+
+* **C-v8a** -- the evaluator is wired into `Template.render` behind
+  `JUTSU_RUST_EVAL`; serve-side tests live in `tests/test_rust_serve.py` and
+  render instrumentation is the `env.render_count` / `rust_render_count`
+  counters in `environment.py`.  Full suite green with the flag on.
+* **C-v8c** -- the default flip was already done (`JUTSU_RUST_EVAL` defaults ON,
+  commit c756e61); this slice re-measured the gates fresh.  Full suite is green
+  at 1063 passed, 1 skipped under **both** `JUTSU_RUST_EVAL=1` and `=0` (python
+  codegen stays reachable).  Bench (`scripts/bench_perf.py`, which now forces
+  `=0` so the python baseline is genuine codegen rather than silently rust-
+  served) against the R2 comparability band, both shapes in-band:
+
+  | shape   | cold rust vs py (>=3x) | warm rust vs py (<=4x) | warm rust abs (<50us) |
+  |---------|------------------------|------------------------|-----------------------|
+  | expr    | 10.7x                 | 1.08x                 | 5.5 us               |
+  | stmt    | 5.7x                  | 2.64x                 | 16.7 us              |
+
 ## Working state (2026-11-02): sweep after an interrupted multi-agent night
 
 No session finished cleanly between commits f978110 and this line; the

@@ -5,9 +5,16 @@ the per-source AST cache in `rust_eval` (see PLAN_INTERP.md).  Run directly:
     python scripts/bench_perf.py
 """
 import sys; sys.path.insert(0, "src")
+import os
 import time
 from jutsu import rust_eval
 from jutsu.environment import Environment
+
+# Force the python baseline to use codegen regardless of the ambient flag: with
+# JUTSU_RUST_EVAL default-on, tpl.render() would itself be rust-served and the
+# "python" lines would silently measure rust.  The rust lines are direct
+# rust_eval.evaluate calls (flag-independent), so they stay rust either way.
+os.environ["JUTSU_RUST_EVAL"] = "0"
 
 N = 3000
 
