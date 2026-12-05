@@ -1,10 +1,18 @@
 # @jutsu/core (JavaScript wrapper, Phase E)
 
-A JavaScript package for the jutsu template engine. Slice E0 is the
-scaffold without the engine: the value bridge, the filters subset, the tests
-registry and an `Environment` shell that declines compile/render until a
-wasm backend is attached (E2). See PLAN_JS.md for the plan; STATUS.md tracks
-progress.
+A JavaScript package for the jutsu template engine. Two layers:
+
+* **The JS value bridge** (`src/values.mjs`, `filters.mjs`, `tests.mjs`,
+  `environment.mjs`) -- a standalone mirror of the python value/filter/test
+  rules (slice E0), reachable without any backend through `callFilter` /
+  `callTest` and the lookup primitives.
+* **The WASM rendering path** (`src/wasm-backend.mjs` + the compiled
+  `jutsu_wasm.wasm`) -- attaches as a selectable `Environment` backend and
+  renders real templates through the pure-Rust evaluator (slices E5/E6). This
+  is the engine that actually compiles+renders; it uses the *native Rust*
+  filter/test subset, not the JS bridge registry above.
+
+See PLAN_JS.md for the plan; STATUS.md tracks progress.
 
 ## Layout
 
@@ -57,6 +65,35 @@ or documented here as required by decision D-E4:
 6. **Comparison failure messages** carry CPython's operand-order quirks:
    `sorted()` names operands as `'int' and 'str'` (incoming-vs-earlier),
    while direct `>` probes name `'str' and 'int'`; both shapes are pinned.
+
+## WASM rendering path -- filter/test parity (E5/E6)
+
+When a template is rendered through the attached WASM backend it runs in the
+pure-Rust evaluator (`crates/jutsu-core/src/rust_eval.rs`), which has its own
+*fixed native* filter and test subset -- **not** the python `Environment`'s
+registered filters/extensions, and *not* the JS bridge registry above. So for
+the rendering path:
+
+* **Python-registered filters and extensions are NOT available.** A filter or
+  test name that is not in the native set declines cleanly (R1: never render a
+  wrong answer) rather than approximating -- e.g. `{{ x|sum }}` declines, because
+  `sum` is not ported natively.
+* **Available filters:** upper, lower, capitalize, trim, string, length/count,
+  abs, int, float, default/d, escape/e, first, last, reverse, list, sort, join,
+  replace, map, select, reject, selectattr, rejectattr.
+* **Available tests:** defined, undefined, none, boolean, false, true, string,
+  integer, float, number, mapping, sequence, iterable, lower, upper, escaped
+  (placeholder, always false), sameas, in, odd, even, divisibleby, and the
+  comparison operators (==/!=/>/>=/</<= plus their `eq`/`ne`/`gt`/... aliases).
+* **Deliberately absent** (decline, never approximate): filters `attr batch
+  center dictsort filesizeformat forceescape format groupby indent items max min
+  pprint random round safe slice striptags sum truncate unique urlencode urlize
+  wordcount wordwrap xmlattr tojson`; test `callable`.
+
+The exact lists are the source of truth: `ABSENT_FILTERS` /
+`ABSENT_TESTS` in `crates/jutsu-core/src/rust_filters.rs` and `rust_tests.rs`.
+The end-to-end subset is pinned by the 59-case python-vs-WASM differential
+(`scripts/diff_rust_render.py`, wired into `tests/test_wasm_differential.py`).
 
 ## Decline, not guess (R1)
 

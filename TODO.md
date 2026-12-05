@@ -337,11 +337,16 @@ PLAN_D_PARALLEL.md for file ownership, conflict matrix and waves.
       through the attached WASM backend in Node without python (E2 gate met);
       hand-rolled wasm-pack-style test matrix DONE (`js/test/wasm-matrix.test.mjs`
       + `wasm-matrix.json`, generated from python jutsu over the canonical
-      corpus via `scripts/gen_matrix.py` -- 59 rows, byte-for-byte).  Remaining:
-      the single-file browser web bundle (blocked offline -- needs a bundler /
+      corpus via `scripts/gen_matrix.py` -- 59 rows, byte-for-byte).  The
+      written parity-caveat note is DONE (js/README.md "WASM rendering path --
+      filter/test parity" section): documents that python-registered
+      filters/extensions are NOT available to the WASM render path and enumerates
+      the native Rust filter/test subset (source of truth: ABSENT_FILTERS /
+      ABSENT_TESTS in rust_filters.rs / rust_tests.rs).  Remaining: the
+      single-file browser web bundle (blocked offline -- needs a bundler /
       wasm-pack; the `.wasm` is already zero-import and browser-loadable, only
       the Node-specific loader glue in `js/src/wasm-backend.mjs` would need an
-      isomorphic fetch-based path) and a written parity-caveat note.
+      isomorphic fetch-based path).
 
 ## Phase F -- packaging / release engineering
 * [ ] CI matrix: build wheels for manylinux/macos/windows + sdist, run rust
