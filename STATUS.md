@@ -549,6 +549,18 @@ runs at 38 passed with the rust core active and `JUTSU_RUST_EVAL=1`.  The D4
 *stretch* -- serving simple native templates from rust via a mirrored output
 mode -- stays a post-flip, coordinated item (TODO.md Phase D).
 
+## D1/D2 follow-up resolved: flag-on path fully green (2026-12-04)
+
+The last five known divergences under `JUTSU_RUST_EVAL=1` now pass -- the full
+suite is green at 1063 passed, 1 skipped with the flag set explicitly.  The fix
+is clean decline (R1), not a rust-side reimplementation: templates whose filter/
+test names fall outside the native registry (e.g. `test_multiple_tests`' custom
+`matching` test) get `_rust_serve = False` at serve time and render through
+python codegen, which reproduces the exact side-effect count (both `is matching`
+calls fire once) and output; the pass_context trio and `test_runtime_error`
+resolve through the same scan/decline path.  The flag-on path is therefore fully
+green, so the D1/D2 follow-up item in TODO.md is closed.
+
 ## Working state (2026-11-02): sweep after an interrupted multi-agent night
 
 No session finished cleanly between commits f978110 and this line; the

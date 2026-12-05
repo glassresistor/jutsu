@@ -223,7 +223,7 @@ PLAN_D_PARALLEL.md for file ownership, conflict matrix and waves.
       experiment.  Measured hazard: registration is duck-typed so an
       upstream-based extension is silently accepted into a jutsu environment
       and renders through a mixed AST (jinja2.nodes.Call over jutsu.nodes.Const) -- documented as an unsupported latent dependency, not a feature.
-* [ ] D1/D2 follow-up for the integration owner (found while testing the
+* [x] D1/D2 follow-up for the integration owner (found while testing the
       wired render path): with JUTSU_RUST_EVAL=1 seven suite tests fail in
       files that use no extensions at all.  test_core_tags
       TestForLoop::test_cycling and test_lexnparse TestSyntax::test_call
@@ -242,6 +242,15 @@ PLAN_D_PARALLEL.md for file ownership, conflict matrix and waves.
       side-effecting test callable fires twice under rust serving where
       python's compiled code short-circuits the `or`) and
       test_runtime_error -- output/traceback divergences from rust serving.
+      Resolved 2026-12-04 (verified): all five now pass under JUTSU_RUST_EVAL=1
+      -- full suite 1063 passed, 1 skipped with the flag set explicitly.  The
+      mechanism is clean decline (R1), not a rust-side reimplementation: templates
+      whose filter/test names are outside the native registry (e.g.
+      test_multiple_tests' custom `matching` test) get _rust_serve False at serve
+      time and render through python codegen, which reproduces the exact side-
+      effect count (both `is matching` calls fire once) and output; the
+      pass_context trio and test_runtime_error resolve through the same
+      scan/decline path.  So the flag-on path is fully green.
 * [ ] D2 follow-up: decide whether registration should reject non-jutsu
       Extension subclasses instead of duck-accepting them -- today a mixed-
       AST render works purely by structural coincidence, so nothing guards
