@@ -2,11 +2,35 @@
 
 import os
 import tempfile
+
 from jutsu import Environment
+from jutsu.bccache import BytecodeCache
 from jutsu.loaders import (
     BaseLoader, FileSystemLoader, PackageLoader, DictLoader,
-    FunctionLoader, PrefixLoader, ChoiceLoader
+    FunctionLoader, PrefixLoader, ChoiceLoader, ModuleLoader
 )
+
+
+class _SpyBytecodeCache(BytecodeCache):
+    """In-memory bytecode cache that counts stores and hits, so a test can
+    prove a real cache hit (no recompile) rather than only that rendering
+    succeeds.  Pure-python: works with or without the rust core present."""
+
+    def __init__(self):
+        self._store = {}
+        self.stores = 0
+        self.hits = 0
+
+    def load_bytecode(self, bucket):
+        data = self._store.get(bucket.key)
+        if data is not None:
+            bucket.bytecode_from_string(data)
+            if bucket.code is not None:
+                self.hits += 1
+
+    def dump_bytecode(self, bucket):
+        self._store[bucket.key] = bucket.bytecode_to_string()
+        self.stores += 1
 
 
 def test_filesystem_loader():
@@ -23,10 +47,22 @@ def test_filesystem_loader():
         assert result == 'World'
 
 
-def test_package_loader():
-    """Test PackageLoader functionality."""
-    # This would require a proper package structure to test properly
-    pass  # Skip for now, as it requires actual package setup
+def test_package_loader(package_loader):
+    """PackageLoader loads and renders under rust engines default-on.
+
+    Uses the shared ``package_loader`` fixture (tests/res/templates).  When the
+    core is present and the flag is on, a source-retaining loader's template is
+    actually served from rust -- not merely rendered -- so this also pins the
+    loader -> rust parse+eval link.
+    """
+    env = Environment(loader=package_loader)
+    t = env.get_template('test.html')
+    assert t.render().strip() == 'BAR'
+    # nested template in a subdirectory of the package's templates/ dir
+    assert env.get_template('foo/test.html').render().strip() == 'FOO'
+    from jutsu import rust_eval
+    if rust_eval.has_rust_core():
+        assert t._rust_serve is True
 
 
 def test_dict_loader():
@@ -57,6 +93,25 @@ def test_function_loader():
     template = env.get_template('test.html')
     result = template.render(name='World')
     assert result == 'World'
+
+
+def test_module_loader():
+    """ModuleLoader loads precompiled templates under rust engines default-on.
+
+    Templates are compiled to python modules by ``compile_templates`` and read
+    back through ModuleLoader; renders must match the source environment.  This
+    loader has no source access, so its templates fall back to python codegen at
+    render time even with the flag on -- which is exactly the correct behavior
+    (the loader still works end-to-end).
+    """
+    src = {'a.html': 'A {{ name }}', 'b.html': '{{ n|upper }}'}
+    reg_env = Environment(loader=DictLoader(src))
+    with tempfile.TemporaryDirectory() as archive:
+        reg_env.compile_templates(archive, zip=None)
+        mod_env = Environment(loader=ModuleLoader(archive))
+        assert (mod_env.get_template('a.html').render(name='X')
+                == reg_env.get_template('a.html').render(name='X') == 'A X')
+        assert mod_env.get_template('b.html').render(n='ok') == 'OK'
 
 
 def test_prefix_loader():
@@ -114,6 +169,25 @@ def test_filesystem_bytecode_cache():
         template2 = env2.get_template('test.html')
         result2 = template2.render(name='World')
         assert result2 == 'World'
+
+
+def test_bytecode_cache_hit_proven():
+    """A second environment sharing a bytecode cache HITS it (no recompile),
+    proving the round-trip actually works -- not merely that rendering
+    succeeds.  Uses an in-memory spy cache that counts stores and hits."""
+    cache = _SpyBytecodeCache()
+    loader = DictLoader({'t.html': '{{ name }}'})
+    env1 = Environment(loader=loader, bytecode_cache=cache)
+    assert env1.get_template('t.html').render(name='A') == 'A'
+    stores_after_first = cache.stores
+    assert stores_after_first == 1  # first load compiled and stored
+
+    # A fresh environment (its own template-object cache) sharing the same
+    # bytecode cache must HIT: it loads the cached code without recompiling.
+    env2 = Environment(loader=loader, bytecode_cache=cache)
+    assert env2.get_template('t.html').render(name='B') == 'B'
+    assert cache.stores == stores_after_first  # no new store -> a real hit
+    assert cache.hits >= 1                      # cached code was actually loaded
 
 
 def test_loader_compatibility_with_rust_engines():

@@ -20,7 +20,7 @@ backed by a green run of the three suites — see `RECOVERY_2026-11-08.md`.**
 - **Phase A**: Fork Jinja2 as `jutsu`; Rust lexer wired into `Lexer.tokeniter` ✅ Done
 - **Phase B**: Full expression + statement grammar in Rust; AST rebuilt via `ast_rebuild.py`; default flipped ✅ Done
 - **Phase C**: Evaluator done through slice C-v6 + per-source AST cache (C-v7a); **wired into `Template.render` behind `JUTSU_RUST_EVAL` (default OFF)** at slice C-v8a. Remaining: v8b cross-template serving, v8c measurement + default flip, and the five known flag-on divergences. See `PLAN_C_DONE.md`.
-- **Phase D**: Extension gating & fallback (D1) and third-party compat decision (D2) landed; loaders/bytecache audit documented (`docs/LOADERS_RUST.md` is a *claim*, re-verify before trusting); `NativeEnvironment` exclusion (D4) still open. See `PLAN_D_PARALLEL.md`.
+- **Phase D**: Extension gating & fallback (D1), third-party compat decision (D2), the loaders/bytecache audit (D3 -- now backed by passing tests in `tests/test_loaders_rust.py` + a concrete memo in `docs/LOADERS_RUST.md`, no longer a claim) and `NativeEnvironment` exclusion (D4) all landed. See `PLAN_D_PARALLEL.md`.
 - **Phase E**: JS scaffold slice E0 only (`js/`, node:test green at 156). E1/E2/E3 (core decoupling, wasm backend, packaging) not started. See `PLAN_JS.md`.
 
 ## What's Left to Complete

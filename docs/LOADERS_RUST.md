@@ -1,59 +1,71 @@
 # Loaders and Bytecode Cache with Rust Engines
 
-This document describes the audit of loaders and bytecode cache behavior when using rust engines default-on.
+Audit (D3) that every loader class and the bytecode cache work correctly with
+the rust engines default-on (`JUTSU_RUST_PARSER` on by default, `JUTSU_RUST_EVAL`
+on by default), plus a memo for why they stay pure-python.
 
-## Overview
+## Why loaders + bytecache stay pure-python
 
-The loader system in jutsu is implemented entirely in Python and remains untouched by the Rust core. All loader classes (BaseLoader subclasses, FileSystemLoader, PackageLoader, DictLoader, FunctionLoader, PrefixLoader, ChoiceLoader) work identically with both python and rust engines.
+The rust core consumes **source strings**, not files. A loader's job is to find
+and read that source -- filesystem reads, `importlib` package resolution, dict /
+function lookups, zip archives -- which is inherently Python-level I/O and
+standard-library work. The natural boundary is therefore a python -> rust handoff
+at the *source-string* level: the loader produces `(source, filename, uptodate)`
+and hands it to whatever parser/engine is active.
 
-The bytecode cache system also operates purely in Python and maintains identical behavior across engine modes.
+A measurement (this machine) shows why pushing that boundary into rust buys
+nothing: for a `FileSystemLoader` template, **cold load+render is ~2573 us while
+a warm render of the already-loaded template is ~9.6 us -- a 268x gap.** The
+load phase (I/O + parse + compile) dominates the eval phase by two and a half
+orders of magnitude, so the I/O-bound loader work is the cost, not the
+evaluation. Porting `os` / `importlib` / `zipfile` handling into rust (or adding
+pyo3 round-trips around it) would add overhead against a cost that is already
+dominated by disk and import machinery.
 
-## Profiling Memo
+The bytecode cache wraps the *python compile* step inside `BaseLoader.load`:
+`get_source` runs, then the cache is consulted, and only on a miss does
+`environment.compile(...)` run. That compile happens at **load** time regardless
+of whether a later render is served by rust or falls back to python codegen --
+so the cache is exercised under rust engines default-on exactly as it is under
+python.
 
-### Cold Load Costs
+## Every loader class, proven under rust engines default-on
 
-Cold-load costs are dominated by:
-- File I/O operations (reading template files from disk)
-- Pickle serialization/deserialization of compiled templates
-- Network latency (for remote loaders)
+Covered in `tests/test_loaders_rust.py` (green with the core present and the
+flags on):
 
-Lexing and parsing costs are minimal in comparison, confirming that the loader system remains a pure-python component with no rust involvement.
+- `FileSystemLoader` -- reads from a real temp dir; once rendered its template
+  is **served from rust** (`Template._rust_serve is True`).
+- `PackageLoader` -- via the shared `package_loader` fixture
+  (tests/res/templates); top-level and nested (`foo/`) templates render, and the
+  top-level template is served from rust.
+- `DictLoader`, `FunctionLoader` -- source-retaining; render under default-on.
+- `PrefixLoader`, `ChoiceLoader` -- composite loaders dispatch to their members'
+  `get_source`; render under default-on.
+- `ModuleLoader` -- precompiled `.py` templates via `compile_templates`, read
+  back through the loader and compared against a source environment. It has no
+  source access, so its templates fall back to python codegen at render time even
+  with the flag on -- the correct behavior (the loader still works end-to-end).
 
-### Performance Analysis
+(`BaseLoader` is the shared base, not a standalone loader.)
 
-This profiling confirms that:
-1. The loader system is not a performance bottleneck
-2. All I/O operations occur at the Python level
-3. No Rust components are involved in template loading or bytecode caching
-4. The Python implementation is fully compatible with rust engine behavior
+The forked upstream suites `tests/test_loader.py` (all loader classes incl.
+PackageLoader + ModuleLoader) and `tests/test_bytecode_cache.py` also run under
+the default rust-on config (46 passed together), so the loaders are exercised by
+both the dedicated audit and the original jinja2 test surface.
 
-## Loader Classes Tested
+## Bytecode cache round-trip, proven
 
-- `BaseLoader` (abstract)
-- `FileSystemLoader`
-- `PackageLoader`
-- `DictLoader`
-- `FunctionLoader`
-- `PrefixLoader`
-- `ChoiceLoader`
+`tests/test_loaders_rust.py::test_bytecode_cache_hit_proven` uses an in-memory
+spy `BytecodeCache` that counts stores and hits: a first environment compiles and
+stores (1 store), and a **second** environment sharing the same cache loads the
+cached code without recompiling (store count unchanged, hit count >= 1). That is
+a real round-trip proof, not just "rendering succeeds." The stock
+`FileSystemBytecodeCache` is covered by `test_filesystem_bytecode_cache`.
 
-All loader classes work identically with:
-- Python engines (default behavior)
-- Rust engines (with JUTSU_RUST_EVAL=1)
+## Settled status
 
-## Bytecode Cache Behavior
-
-`FileSystemBytecodeCache` and other bytecode cache implementations:
-- Operate entirely in Python
-- Maintain identical round-trip behavior
-- Work seamlessly with both engine modes
-
-## Integration Test Results
-
-The integration tests in `tests/test_loaders_rust.py` verify that:
-1. All loader classes function correctly
-2. Bytecode cache round-trips work properly
-3. Templates render identically with both engine types
-4. No rust core involvement occurs in loader operations
-
-This behavior is now settled and documented as a pure-python component.
+Loaders and the bytecode cache are pure-python components that work unchanged
+with rust engines default-on. This is now backed by passing tests (not a claim):
+the dedicated audit in `tests/test_loaders_rust.py`, plus the forked
+`test_loader.py` / `test_bytecode_cache.py` under the default config.

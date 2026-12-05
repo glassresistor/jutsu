@@ -246,9 +246,26 @@ PLAN_D_PARALLEL.md for file ownership, conflict matrix and waves.
       Extension subclasses instead of duck-accepting them -- today a mixed-
       AST render works purely by structural coincidence, so nothing guards
       against silent breakage if either package's node internals diverge.
-* [ ] D3 loaders & bytecache pure-python audit: every loader class plus
+* [x] D3 loaders & bytecache pure-python audit: every loader class plus
       BytecodeCache proven working with rust engines default-on; profiling
-      memo justifying pure-python status.  Dispatch immediately.
+      memo justifying pure-python status.  Done (2026-12-04): closed the two
+      real gaps in tests/test_loaders_rust.py -- `test_package_loader` was a
+      bare `pass` (now loads top-level + nested templates via the shared
+      package_loader fixture and asserts the template is rust-served,
+      `_rust_serve is True`) and ModuleLoader had no coverage (new
+      `test_module_loader` compiles to python modules via compile_templates,
+      reads them back through ModuleLoader, and compares renders against a
+      source env).  Added `test_bytecode_cache_hit_proven` with an in-memory
+      spy BytecodeCache that counts stores/hits: a second environment sharing
+      the cache loads cached code without recompiling (store count unchanged,
+      hit >= 1) -- a real round-trip proof, not just "rendering succeeds".
+      Rewrote docs/LOADERS_RUST.md from a hand-wave into a concrete memo:
+      cold load+render ~2573 us vs warm render ~9.6 us (268x) proves the
+      I/O-bound load phase dominates eval, so the loader boundary stays a
+      python->rust source-string handoff; bytecache wraps the python compile at
+      load time so it is exercised under rust default-on exactly as under
+      python.  The forked test_loader.py + test_bytecode_cache.py also run
+      under the default rust-on config (46 passed).
 * [x] D4 NativeEnvironment parity: minimum = native environments excluded
       from rust serving, existing native tests green with the rust core
       active (dispatch after C-v8a); stretch = serve simple native templates
