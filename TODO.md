@@ -351,7 +351,16 @@ PLAN_D_PARALLEL.md for file ownership, conflict matrix and waves.
 ## Phase F -- packaging / release engineering
 * [ ] CI matrix: build wheels for manylinux/macos/windows + sdist, run rust
       clippy + tests + python suite with and without core
-* [ ] vendor the generated unicode tables check into CI (`gen_unicode_tables.py`)
+* [x] vendor the generated unicode tables check into CI (`gen_unicode_tables.py`).
+      Done (2026-12-04): new `unicode-tables` job in .github/workflows/ci.yml --
+      pure-python (no rust build; `_identifier.py` only imports `re`), runs
+      `python scripts/gen_unicode_tables.py` then `git diff --exit-code` on
+      crates/jutsu-core/src/unicode_tables.rs, failing with a regenerate hint if
+      the committed table drifted.  Bracketed over the min + max supported
+      interpreter (3.10 + 3.13) so a Python-version change to \s / \d /
+      isprintable is caught, not just a hand-edit.  Verified on this machine
+      (3.13): the generator reproduces the committed file byte-for-byte
+      (805 ident / 10 ws / 64 digit ranges) -- IN SYNC.
 * [ ] versioning story: keep jinja-compatible minor version (jutsu 3.1.x.y) so
       `pip install jinja2` compatibility claims can be tested
 * [ ] drop-in experiment: a `jinja2/__init__.py` shim that re-exports jutsu and

@@ -134,3 +134,34 @@ jobs:
           python -m pip install markupsafe jinja2
       - name: Verify the alias (identity, submodules, render, disable)
         run: python scripts/check_hotswap.py
+
+  # ---------------------------------------------------------------------------
+  # Unicode tables: regenerate from CPython's `re` / str.isprintable semantics
+  # and fail if the committed table drifted (hand-edited, or a Python-version
+  # change altered \s / \d / isprintable). Pure-python -- no rust build needed.
+  # Bracketed over the min + max supported interpreter so a version-specific
+  # drift in the character classes is caught, not just a hand-edit.
+  # ---------------------------------------------------------------------------
+  unicode-tables:
+    name: unicode tables in sync (${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Regenerate and check the committed table matches
+        run: |
+          python scripts/gen_unicode_tables.py
+          if git diff --exit-code -- crates/jutsu-core/src/unicode_tables.rs; then
+            echo "unicode tables are in sync"
+          else
+            echo "::error::committed unicode_tables.rs drifted from the generator output; regenerate with 'python scripts/gen_unicode_tables.py'"
+            git diff -- crates/jutsu-core/src/unicode_tables.rs
+            exit 1
+          fi
