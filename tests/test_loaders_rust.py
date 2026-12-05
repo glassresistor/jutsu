@@ -61,7 +61,10 @@ def test_package_loader(package_loader):
     # nested template in a subdirectory of the package's templates/ dir
     assert env.get_template('foo/test.html').render().strip() == 'FOO'
     from jutsu import rust_eval
-    if rust_eval.has_rust_core():
+    # A plain, extension-free Environment is rust-eligible iff the core is
+    # present AND the JUTSU_RUST_EVAL flag is on; only then is this text-only
+    # template actually served from rust (not merely rendered via codegen).
+    if rust_eval.eligible(env):
         assert t._rust_serve is True
 
 

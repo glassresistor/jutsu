@@ -1,5 +1,7 @@
 # Test NativeEnvironment behavior with rust core
 
+import os
+
 import pytest
 from jutsu import Environment
 from jutsu.nativetypes import NativeEnvironment, NativeTemplate
@@ -48,9 +50,10 @@ def test_native_environment_excluded_from_rust_serving_predicate():
     native = NativeEnvironment()
     # The D4 exclusion itself: native value environments are never rust-eligible.
     assert rust_eval.eligible(native) is False
-    # Control (only meaningful with the core present): a plain Environment IS
+    # Control (only meaningful when rust serving is actually enabled -- core
+    # present AND the JUTSU_RUST_EVAL flag not disabled): a plain Environment IS
     # eligible, proving the exclusion above is native-specific, not "rust off".
-    if rust_eval.has_rust_core():
+    if rust_eval.has_rust_core() and os.environ.get("JUTSU_RUST_EVAL", "1") != "0":
         assert rust_eval.eligible(Environment()) is True
 
 
