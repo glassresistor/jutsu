@@ -249,10 +249,25 @@ PLAN_D_PARALLEL.md for file ownership, conflict matrix and waves.
 * [ ] D3 loaders & bytecache pure-python audit: every loader class plus
       BytecodeCache proven working with rust engines default-on; profiling
       memo justifying pure-python status.  Dispatch immediately.
-* [ ] D4 NativeEnvironment parity: minimum = native environments excluded
+* [x] D4 NativeEnvironment parity: minimum = native environments excluded
       from rust serving, existing native tests green with the rust core
       active (dispatch after C-v8a); stretch = serve simple native templates
       from rust via a mirrored output mode (post-flip, coordinated).
+      Done (minimum, 2026-12-04): the exclusion was already enforced by the
+      C-v8a serve predicate's strict `type(environment) is not Environment`
+      check (NativeEnvironment subclasses Environment, so it is never
+      rust-eligible); what was missing was a *pinned* assertion.  Landed in
+      tests/test_nativetypes_rust.py: `test_native_environment_excluded_from_
+      rust_serving_predicate` asserts `rust_eval.eligible(NativeEnvironment())
+      is False` with a plain-Environment control (`eligible(Environment()) is
+      True` when the core is present, proving the exclusion is native-specific,
+      not "rust off"), and `test_native_template_not_rust_served_returns_
+      objects` proves a rust-eligible shape (`{{ x }}`) still renders through
+      python codegen under NativeEnvironment -- returning the actual list/int
+      object, not text, which the text-returning rust evaluator could never
+      do.  Full native suite (test_nativetypes.py + test_nativetypes_rust.py)
+      green at 38 passed with the rust core active and JUTSU_RUST_EVAL=1.
+      Stretch (mirrored native output mode) stays a post-flip item.
 * [ ] D5 backlog (not dispatched): extension hot paths in rust parser/
       evaluator, dynamic call arguments support, async runtime modeling --
       all currently correct-by-fallback; revisit only with post-flip

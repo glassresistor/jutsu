@@ -39,23 +39,31 @@ def test_native_template_rendering():
     assert result2 == 123
 
 
-def test_native_environment_exclusion_in_eligibility():
-    """Test that NativeEnvironment is excluded from rust eligibility predicate."""
-    # This tests the C-v8a eligibility predicate behavior
-    env = NativeEnvironment()
-    
-    # Native environments should not be eligible for rust serving
-    # We can't directly test the internal predicate, but we can verify
-    # that native environments work correctly with the system
-    
-    template = env.from_string('{{ name }}')
-    result = template.render(name='Test')
-    assert result == 'Test'
-    
-    # Test with complex expressions
-    template2 = env.from_string('{% if condition %}true{% else %}false{% endif %}')
-    result2 = template2.render(condition=True)
-    assert result2 == 'true'
+def test_native_environment_excluded_from_rust_serving_predicate():
+    """D4 gate: the eligibility predicate excludes NativeEnvironment while a
+    plain Environment stays eligible (control), so the exclusion is specific to
+    native value environments rather than a blanket "rust off"."""
+    from jutsu import rust_eval
+
+    native = NativeEnvironment()
+    # The D4 exclusion itself: native value environments are never rust-eligible.
+    assert rust_eval.eligible(native) is False
+    # Control (only meaningful with the core present): a plain Environment IS
+    # eligible, proving the exclusion above is native-specific, not "rust off".
+    if rust_eval.has_rust_core():
+        assert rust_eval.eligible(Environment()) is True
+
+
+def test_native_template_not_rust_served_returns_objects():
+    """A shape a plain Environment would serve from rust still renders through
+    python codegen under NativeEnvironment -- yielding native python objects,
+    not text, which the text-returning rust evaluator could never produce."""
+    native = NativeEnvironment()
+    # `{{ x }}` with a list value: rust-eligible in a plain env, but native must
+    # return the actual list object (not its string form) -- impossible if it had
+    # gone through the text-returning rust path.
+    assert native.from_string('{{ x }}').render(x=[1, 2]) == [1, 2]
+    assert native.from_string('{{ x }}').render(x=5) == 5
 
 
 def test_native_environment_compatibility_with_rust_engines():

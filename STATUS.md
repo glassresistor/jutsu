@@ -524,6 +524,31 @@ jutsu.nodes.Const children) purely by structural coincidence.  The
 `jinja2`-named alias package question stays deferred to the Phase-F drop-in
 experiment.
 
+## Settled behavior: NativeEnvironment exclusion (Phase D, package D4)
+
+The D4 *minimum* gate is closed: native value environments are excluded from
+rust serving and the existing native test suites run green with the rust core
+active.  The exclusion itself was already enforced by the C-v8a serve
+predicate's strict `type(environment) is not Environment` check --
+`NativeEnvironment` subclasses `Environment`, so it is never rust-eligible,
+while a plain `Environment` (or an overlay that shares the exact type) is.
+What this slice adds is a *pinned* assertion in tests/test_nativetypes_rust.py
+so the gate cannot silently regress:
+
+* `test_native_environment_excluded_from_rust_serving_predicate` asserts
+  `rust_eval.eligible(NativeEnvironment()) is False`, with a plain-Environment
+  control (`eligible(Environment()) is True` when the core is present) proving
+  the exclusion is native-specific rather than "rust off".
+* `test_native_template_not_rust_served_returns_objects` proves a shape that a
+  plain Environment would serve from rust (`{{ x }}`) still renders through
+  python codegen under NativeEnvironment -- returning the actual list/int
+  object, not text, which the text-returning rust evaluator could never do.
+
+Verified: the full native suite (test_nativetypes.py + test_nativetypes_rust.py)
+runs at 38 passed with the rust core active and `JUTSU_RUST_EVAL=1`.  The D4
+*stretch* -- serving simple native templates from rust via a mirrored output
+mode -- stays a post-flip, coordinated item (TODO.md Phase D).
+
 ## Working state (2026-11-02): sweep after an interrupted multi-agent night
 
 No session finished cleanly between commits f978110 and this line; the
