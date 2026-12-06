@@ -157,6 +157,14 @@ def test_upstream_extension_ducks_into_jutsu_registration(extpkg):
     assert keys == ["extpkg.upstream_only.UpstreamOnlyExtension"]
 
 
+def test_strict_extensions_rejects_non_jutsu_class(extpkg, monkeypatch):
+    """D2 follow-up: with JUTSU_STRICT_EXTENSIONS=1 a non-jutsu Extension
+    subclass is rejected at registration instead of duck-accepted."""
+    monkeypatch.setenv("JUTSU_STRICT_EXTENSIONS", "1")
+    with pytest.raises(RuntimeError, match="not a jutsu"):
+        Environment(extensions=[extpkg.upstream_only.UpstreamOnlyExtension])
+
+
 def test_upstream_extension_ducks_into_jutsu_yields_mixed_ast(extpkg):
     """The mixed-AST hazard: the extension's own node comes from jinja2.nodes
     while the parser-built nodes come from jutsu.nodes -- distinct class

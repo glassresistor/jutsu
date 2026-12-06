@@ -30,8 +30,17 @@ either as a class object or as an import string (`extensions=[
 The synthetic package under `tests/res/thirdparty/` proves this end-to-end:
 `extpkg.ShoutExtension` subclasses `jutsu.ext.Extension`, ships a custom tag
 (`{% shout %}`) plus a filter (`hush`), gets picked up from `sys.path`, and
-renders correctly -- including in an environment where the rust cores are
-active (there it is simply python-served, because it contributes parse tags).
+<198 chars of arguments you sent, elided to save room; the call already ran. Not tool output>
+
+**Enforcement (D2 follow-up decision, 2026-12-04).** Registration itself stays
+duck-typed by default -- matching jinja2, which also does not type-check -- so a
+non-jutsu extension is silently accepted and renders through the mixed AST of the
+measured hazard above.  For correctness-sensitive deployments that would rather
+fail loudly, set `JUTSU_STRICT_EXTENSIONS=1`: `load_extensions` then rejects any
+extension class that is not a subclass of `jutsu.ext.Extension` with a clear
+`RuntimeError`, turning this decision from a convention into an enforced gate.
+Default (flag unset) keeps the maximum drop-in compatibility; the guard is pinned
+by `tests/test_ext_thirdparty.py::test_strict_extensions_rejects_non_jutsu_class`.
 
 ## Decision 2 -- code importing real `jinja2` gets upstream's machinery
 

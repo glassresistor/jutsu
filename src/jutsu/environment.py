@@ -117,12 +117,32 @@ def load_extensions(
 ) -> dict[str, "Extension"]:
     """Load the extensions from the list and bind it to the environment.
     Returns a dict of instantiated extensions.
+
+    Registration is duck-typed (matching jinja2, which also does not type-check),
+    so an upstream ``jinja2``-based extension is silently accepted and renders
+    through a mixed AST by structural coincidence.  Set
+    ``JUTSU_STRICT_EXTENSIONS=1`` to reject any extension that is not a subclass
+    of :class:`jutsu.ext.Extension` -- correctness-sensitive deployments fail
+    loudly instead of relying on that coincidence (D2 follow-up decision; see
+    docs/EXT_COMPAT.md).
     """
     result = {}
+
+    strict = os.environ.get("JUTSU_STRICT_EXTENSIONS", "0") == "1"
+    if strict:
+        from .ext import Extension as _JutsuExtension
 
     for extension in extensions:
         if isinstance(extension, str):
             extension = t.cast(type["Extension"], import_string(extension))
+
+        if strict and not issubclass(extension, _JutsuExtension):
+            raise RuntimeError(
+                f"extension {getattr(extension, '__name__', repr(extension))!r} is "
+                "not a jutsu.ext.Extension subclass; with JUTSU_STRICT_EXTENSIONS=1 "
+                "it is rejected rather than rendering through a mixed AST by "
+                "structural coincidence"
+            )
 
         result[extension.identifier] = extension(environment)
 

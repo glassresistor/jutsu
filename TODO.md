@@ -262,10 +262,22 @@ PLAN_D_PARALLEL.md for file ownership, conflict matrix and waves.
       effect count (both `is matching` calls fire once) and output; the
       pass_context trio and test_runtime_error resolve through the same
       scan/decline path.  So the flag-on path is fully green.
-* [ ] D2 follow-up: decide whether registration should reject non-jutsu
+* [x] D2 follow-up: decide whether registration should reject non-jutsu
       Extension subclasses instead of duck-accepting them -- today a mixed-
       AST render works purely by structural coincidence, so nothing guards
       against silent breakage if either package's node internals diverge.
+      Done (2026-12-04): decision = keep registration duck-typed BY DEFAULT
+      (matching jinja2, which also does not type-check -- preserves drop-in
+      compatibility) but add an OPT-IN strict gate.  `load_extensions` in
+      environment.py now rejects any extension class that is not a subclass of
+      jutsu.ext.Extension when JUTSU_STRICT_EXTENSIONS=1 (clear RuntimeError),
+      turning Decision 1 from a convention into an enforced gate for
+      correctness-sensitive deployments.  Pinned by
+      tests/test_ext_thirdparty.py::test_strict_extensions_rejects_non_jutsu_class
+      (uses the extpkg fixture's jinja2-based UpstreamOnlyExtension); default
+      duck-accept behavior stays covered by the existing
+test_upstream_extension_ducks_into_jutsu_registration.  Decision documented in
+      docs/EXT_COMPAT.md (Decision 1, Enforcement note).
 * [x] D3 loaders & bytecache pure-python audit: every loader class plus
       BytecodeCache proven working with rust engines default-on; profiling
       memo justifying pure-python status.  Done (2026-12-04): closed the two
