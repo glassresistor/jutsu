@@ -139,11 +139,15 @@ jobs:
         run: python scripts/check_hotswap.py
 
   # ---------------------------------------------------------------------------
-  # Unicode tables: regenerate from CPython's `re` / str.isprintable semantics
-  # and fail if the committed table drifted (hand-edited, or a Python-version
-  # change altered \s / \d / isprintable). Pure-python -- no rust build needed.
-  # Bracketed over the min + max supported interpreter so a version-specific
-  # drift in the character classes is caught, not just a hand-edit.
+  # Unicode tables: regenerate and fail if the committed table drifted.
+  # Pure-python -- no rust build needed.  The generator is deterministic:
+  # all four classes come from a pinned Unicode reference (scripts/
+  # unicode_classes_15.1.json), because CPython bundles different Unicode
+  # data per minor version (3.10 -> 15.0, 3.12/3.13 -> 15.1) and one
+  # compiled table can only match one version -- see the script header for
+  # the re-pin procedure.  Bracketed over min + max interpreters so the
+  # generator is proven to work (and agree) on both; --check-source runs in
+  # the canonical job to keep _identifier.py's pattern pinned.
   # ---------------------------------------------------------------------------
   unicode-tables:
     name: unicode tables in sync (${{ matrix.python-version }})
@@ -160,6 +164,11 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - name: Regenerate and check the committed table matches
         run: |
+          if [ "${{ matrix.python-version }}" = "3.13" ]; then
+            # canonical version: also verify _identifier.py still expands to
+            # the pinned ident class (catches pattern edits / python bumps)
+            python scripts/gen_unicode_tables.py --check-source
+          fi
           python scripts/gen_unicode_tables.py
           if git diff --exit-code -- crates/jutsu-core/src/unicode_tables.rs; then
             echo "unicode tables are in sync"
