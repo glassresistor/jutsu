@@ -22,6 +22,13 @@ if [[ "${1:-}" != "--skip-wasm" ]]; then
   echo "== 4. publish the module into js/dist for the JS layer + differential =="
   mkdir -p js/dist
   cp wasm/target/wasm32-unknown-unknown/release/jutsu_wasm.wasm js/dist/jutsu_wasm.wasm
+
+  # Single-file browser bundle (skipped where node is unavailable, e.g. before
+  # CI's setup-node step; the rust-wasm job builds it explicitly there).
+  if command -v node >/dev/null 2>&1; then
+    echo "== 5. single-file browser bundle (js/dist/jutsu-wasm-browser.mjs) =="
+    node scripts/build_browser_bundle.mjs
+  fi
 fi
 
 echo "== OK: Phase E rust/wasm layers build and test green =="

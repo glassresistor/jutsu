@@ -76,6 +76,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+      # Single-file browser bundle (wasm bytes embedded, zero imports); the
+      # browser-bundle tests above skip when it is absent.
+      - name: Build single-file browser bundle
+        run: node scripts/build_browser_bundle.mjs
       - name: JS suite incl. WASM backend (node --test)
         run: bash scripts/build_js.sh
       # Wire the differential + hotswap checks into the pytest suite so they run
