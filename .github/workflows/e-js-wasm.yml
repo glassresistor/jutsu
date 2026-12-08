@@ -1,8 +1,7 @@
 name: Phase E (JS / WASM)
 
 on:
-  push:
-    branches: [main]
+  push: # all branches (path filter below keeps it to js/wasm/core changes)
     paths:
       - "js/**"
       - "wasm/**"
