@@ -706,3 +706,42 @@ added to the JS layer:
 
 Everything above re-verified green on a clean rebuild (native 55, wasm FFI 5,
 node 183, differential 59/59, hotswap all pass).
+
+## Working state (2026-12-08): main CI red -- four independent regressions fixed
+
+CI on `main` (`acdaca3`) was failing in three workflows. Root causes and fixes
+(branch `fix/main-tests`, one commit each):
+
+* **`ci.yml` "Rust tests" (all 4 python jobs)** -- link failure
+  `undefined symbol: _Py_Dealloc`.  The pure-rust decoupling left the test/
+  example binaries referencing pyo3 C-API symbols (`ParseErr.lexerr` is
+  `Arc<Py<PyAny>>` under the pyo3 feature; its Drop calls `register_decref`,
+  and any parser error path pulls it in), while the `extension-module`
+  feature never links libpython.  Fix: run the unit tests with
+  `--no-default-features` (the pure-rust core -- the same canonical command
+  `build_wasm.sh` / Phase E already use; verified 55 passed).  The pyo3
+  boundary is exercised by this job's pytest suite instead.
+* **`ci.yml` "unicode tables" (both jobs)** -- first run of the job added in
+  Phase F: `gen_unicode_tables.py` imported `jutsu._identifier` through the
+  package, pulling markupsafe in via `jutsu/__init__`, but that job installs
+  nothing.  Fix: load `_identifier.py` directly from its source file (it only
+  imports `re`); generator output unchanged (verified with `python -S`, no
+  drift).
+* **Phase E JS suite (both jobs)** -- `node --test test/` fails on CI's Node 22:
+  the < 23 test runner rejects directory positional arguments (tries to execute
+  the path as a module -> MODULE_NOT_FOUND).  Fix: glob `test/*.test.mjs`
+  explicitly in `scripts/build_js.sh` + `package.json`; verified 183/183 on
+  Node v22.23.5.
+* **Publish "Build WASM"** -- the hand-written FFI rewrite (E5/E6) removed
+  wasm-bindgen from the wasm crate, so `wasm-pack build --target web` died with
+  "Ensure that you have wasm-bindgen as a dependency".  Fix: build directly
+  with `cargo build --release --target wasm32-unknown-unknown` (like
+  build_wasm.sh), copy the module into `pkg/`, and verify through the
+  hand-written loader (`render('Hello {{ name }}!') == 'Hello world!'`) instead
+  of the stale generated `tokenize` bindings; dropped the unused wasm-pack
+  install step.
+
+All previously failing steps re-verified locally with the exact CI commands:
+cargo test (pure-rust) 55 passed; cargo build --release ok; rust core loads;
+pytest **1064 passed, 1 skipped**; unicode generator in sync; node 22 suite
+183/183; wasm render check ok.
