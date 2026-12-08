@@ -6,12 +6,21 @@ Run from the repository root::
 
     python3 scripts/gen_unicode_tables.py
 """
+import importlib.util
+import os
 import re
-import sys
 
-sys.path.insert(0, "src")
-
-from jutsu._identifier import pattern as name_re  # noqa: E402
+# Load the identifier pattern straight from _identifier.py instead of importing
+# the jutsu package: the CI drift job runs this script with no pip installs,
+# and `import jutsu` would fail on markupsafe (pulled in by jutsu/__init__).
+_here = os.path.dirname(os.path.abspath(__file__))
+_spec = importlib.util.spec_from_file_location(
+    "jutsu_identifier",
+    os.path.join(_here, "..", "src", "jutsu", "_identifier.py"),
+)
+_mod = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(_mod)
+name_re = _mod.pattern
 
 MAX = 0x110000
 
