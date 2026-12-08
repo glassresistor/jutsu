@@ -60,3 +60,31 @@ test("declines unsupported nodes with a typed error (R1)", { skip: skipReason },
   assert.throws(() => b.render("{% extends 'base' %}", {}), /not supported/);
   assert.throws(() => b.render("{% macro f() %}{% endmacro %}{{ f() }}", {}), /not supported/);
 });
+
+// Isomorphic loader: the fetch-by-URL code path is exactly what a browser runs,
+// so exercise it from Node over a local HTTP server (same for raw bytes, which
+// is how the single-file browser bundle hands its embedded module over).
+test("loads from a URL via fetch (browser code path)", { skip: skipReason }, async () => {
+  const http = await import("node:http");
+  const fs = await import("node:fs/promises");
+  const payload = await fs.readFile(WASM);
+  const server = http.createServer((req, res) => {
+    res.writeHead(200, { "content-type": "application/wasm" });
+    res.end(payload);
+  });
+  await new Promise((resolve) => server.listen(0, resolve));
+  try {
+    const url = `http://127.0.0.1:${server.address().port}/jutsu_wasm.wasm`;
+    const b = await V.loadWasmBackend(url);
+    assert.equal(b.render("Hi {{ name }}!", { name: "world" }), "Hi world!");
+  } finally {
+    server.close();
+  }
+});
+
+test("accepts raw wasm bytes (bundle code path)", { skip: skipReason }, async () => {
+  const fs = await import("node:fs/promises");
+  const bytes = new Uint8Array(await fs.readFile(WASM));
+  const b = await V.loadWasmBackend(bytes);
+  assert.equal(b.render("{{ 6 * 7 }}", {}), "42");
+});
