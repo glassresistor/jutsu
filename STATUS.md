@@ -706,3 +706,36 @@ added to the JS layer:
 
 Everything above re-verified green on a clean rebuild (native 55, wasm FFI 5,
 node 183, differential 59/59, hotswap all pass).
+
+## Working state (2026-12-08): browser bundle -- last piece of the Phase E node-package item
+
+The `@jutsu/core` TODO item's remaining sub-goal (single-file browser web
+bundle + isomorphic loader) landed; no bundler or wasm-pack involved, because
+the core is zero-import by design (`wasm/src/ffi.rs`) -- there is nothing to
+bundle, only bytes to embed.
+
+* **Isomorphic loader** (`js/src/wasm-backend.mjs`): rewritten with zero
+  static node imports (node builtins are now lazy, behind runtime detection),
+  so the same file runs in Node and in a browser.  `loadWasmBackend(source)`
+  accepts a file path (Node) / URL (browser, fetched; URLs also fetch in Node)
+  / raw wasm bytes (everywhere).  The FFI wrapper was factored into an
+  exported pure function `instantiateBackend(bytes)` -- single source of truth
+  for the boundary logic.  Backward compatible: all pre-existing call sites
+  (`loadWasmBackend()` default, `jutsuWasmBackend()`) unchanged.
+* **Single-file browser bundle** (`scripts/build_browser_bundle.mjs` ->
+  `js/dist/jutsu-wasm-browser.mjs`): generator embeds the built wasm as base64
+  and copies `instantiateBackend` verbatim from wasm-backend.mjs (with a purity
+  guard that fails if it ever gains node imports), then self-verifies by
+  importing the bundle and rendering a smoke template before exiting.  A page
+  does `import { loadWasmBackend } from "./jutsu-wasm-browser.mjs"` -- no
+  server, fetch or build step at the use site.
+* **Tests**: new `js/test/browser-bundle.test.mjs` (self-contained check,
+  embedded render cases incl. autoescape + R1 decline; skips when unbuilt) and
+  two additions to `wasm-backend.test.mjs` exercising the browser code paths
+  from Node (fetch over a local HTTP server; raw bytes).  Node suite **189**
+  passed on Node v22.23.5.
+* **CI** (`e-js-wasm.yml` rust-wasm job): "Build single-file browser bundle"
+  step before the JS suite; `scripts/build_wasm.sh` also builds it locally when
+  node is available (guarded, so the pre-setup-node CI position stays valid).
+* js/README.md gains a "Browser / single-file bundle" section; TODO.md Phase E
+  node-package item closed.

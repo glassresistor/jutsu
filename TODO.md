@@ -363,7 +363,7 @@ test_upstream_extension_ducks_into_jutsu_registration.  Decision documented in
       subprocess plus the enable/disable mechanics.  Both run in CI's rust-wasm
       job (`python -m pytest tests/test_wasm_differential.py tests/
       test_hotswap.py`) and skip cleanly elsewhere.
-* [ ] node package (`@jutsu/core`) + web bundle from same crate; tests via
+* [X] node package (`@jutsu/core`) + web bundle from same crate; tests via
       wasm-pack test; document that python filters/extensions are NOT available
       in JS (parity caveat).  Status: `@jutsu/core` renders a real template
       through the attached WASM backend in Node without python (E2 gate met);
@@ -374,11 +374,15 @@ test_upstream_extension_ducks_into_jutsu_registration.  Decision documented in
       filter/test parity" section): documents that python-registered
       filters/extensions are NOT available to the WASM render path and enumerates
       the native Rust filter/test subset (source of truth: ABSENT_FILTERS /
-      ABSENT_TESTS in rust_filters.rs / rust_tests.rs).  Remaining: the
-      single-file browser web bundle (blocked offline -- needs a bundler /
-      wasm-pack; the `.wasm` is already zero-import and browser-loadable, only
-      the Node-specific loader glue in `js/src/wasm-backend.mjs` would need an
-      isomorphic fetch-based path).
+      ABSENT_TESTS in rust_filters.rs / rust_tests.rs).  Closed 2026-12-08:
+      browser bundle landed -- `src/wasm-backend.mjs` is now isomorphic (Node
+      file paths / browser fetch-URL / raw bytes; zero static node imports) and
+      `scripts/build_browser_bundle.mjs` generates the single-file
+      `js/dist/jutsu-wasm-browser.mjs` (wasm embedded as base64, zero imports,
+      FFI wrapper copied verbatim from wasm-backend.mjs, self-verifying smoke
+      render).  No bundler/wasm-pack needed: the core is zero-import by design.
+      Node suite 189 passed; CI rust-wasm job builds the bundle before the JS
+      suite (`browser-bundle.test.mjs` skips when absent).
 
 ## Phase F -- packaging / release engineering
 * [ ] CI matrix: build wheels for manylinux/macos/windows + sdist, run rust
