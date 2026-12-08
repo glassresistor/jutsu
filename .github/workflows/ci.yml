@@ -1,9 +1,7 @@
 name: CI
 
 on:
-  push:
-    branches:
-      - main
+  push: # all branches (per-ref concurrency below keeps runs independent)
   pull_request:
   workflow_dispatch:
 
