@@ -244,6 +244,8 @@ pub struct RtParser {
     lexerr: Option<LexErrStore>,
 }
 
+type CallArgs = (Vec<Av>, Vec<Av>, Option<Av>, Option<Av>);
+
 impl RtParser {
     pub fn new(toks: Vec<PToken>, lexerr: Option<LexErrStore>) -> Self {
         RtParser {
@@ -298,7 +300,9 @@ impl RtParser {
     fn next_tok(&mut self) -> Result<PToken, ParseErr> {
         let rv = self.tok_at(self.i)?;
         if self.toks.get(self.i + 1).is_none() && self.lexerr.is_some() {
-            return Err(ParseErr::from_lex(self.lexerr.as_ref().unwrap()));
+            if let Some(lexerr) = &self.lexerr {
+                return Err(ParseErr::from_lex(lexerr));
+            }
         }
         self.i += 1;
         Ok(rv)
@@ -383,13 +387,9 @@ impl RtParser {
         };
 
         let mut message: Vec<String> = Vec::new();
-        if name.is_none() {
-            message.push("Unexpected end of template.".into());
-        } else {
-            message.push(format!(
-                "Encountered unknown tag {}.",
-                py_repr_str(name.unwrap())
-            ));
+        match name {
+            None => message.push("Unexpected end of template.".into()),
+            Some(n) => message.push(format!("Encountered unknown tag {}.", py_repr_str(n))),
         }
 
         if let Some(cl) = &currently_looking {
@@ -413,10 +413,10 @@ impl RtParser {
 
         let joined = message.join(" ");
         // Parser.fail resolves a missing lineno to the current token's line.
-        let lineno = Some(lineno.unwrap_or_else(|| self.cur_safe().lineno));
+        let lineno = lineno.unwrap_or_else(|| self.cur_safe().lineno);
         ParseErr {
             message: joined,
-            lineno: Some(lineno.unwrap()),
+            lineno: Some(lineno),
             cls: ErrCls::Syntax,
             lexerr: None,
         }
@@ -1407,10 +1407,7 @@ impl RtParser {
             let cur = self.current()?;
             if cur.ttype == "pipe" {
                 let next = self.parse_filter(Some(node.clone()), false)?;
-                match next {
-                    Some(n) => node = n,
-                    None => {}
-                }
+                if let Some(n) = next { node = n }
             } else if cur.ttype == "name" && cur.str_value() == Some("is") {
                 node = self.parse_test(node)?;
             } else if cur.ttype == "lparen" {
@@ -1523,7 +1520,7 @@ impl RtParser {
         ))
     }
 
-    fn parse_call_args(&mut self) -> Result<(Vec<Av>, Vec<Av>, Option<Av>, Option<Av>), ParseErr> {
+    fn parse_call_args(&mut self) -> Result<CallArgs, ParseErr> {
         let token = self.expect("lparen")?;
         let mut args: Vec<Av> = Vec::new();
         let mut kwargs: Vec<Av> = Vec::new();
@@ -1665,11 +1662,9 @@ impl RtParser {
             "lbrace",
         ]
         .contains(&self.current()?.ttype.as_str())
-            && !{ let c = self.current()?; c.test_any(&vec![
-                    "name:else".into(),
+            && !{ let c = self.current()?; c.test_any(&["name:else".into(),
                     "name:or".into(),
-                    "name:and".into(),
-                ]) }
+                    "name:and".into()]) }
         {
             if self.current()?.test("name:is") {
                 return Err(self.fail(
@@ -1747,7 +1742,7 @@ impl RtParser {
                 flush_data(body, data_buffer)?;
                 self.next_tok()?;
                 if let Some(et) = end_tokens {
-                    if self.current()?.test_any(&et.iter().cloned().collect::<Vec<String>>()) {
+                    if self.current()?.test_any(et) {
                         // python returns body here without flushing pending
                         // data (there is none: flush happened above).
                         return Ok(body.clone());

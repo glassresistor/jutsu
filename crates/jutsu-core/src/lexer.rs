@@ -246,7 +246,7 @@ fn hex_digit(c: char) -> bool {
     is_digit(c)
         || {
             let lc = c.to_lowercase().next().unwrap_or(c);
-            lc >= 'a' && lc <= 'f'
+            ('a'..='f').contains(&lc)
         }
 }
 
@@ -290,7 +290,7 @@ fn match_int(chars: &[char], p: usize) -> Option<usize> {
                 }
             }
             if t == 'o' {
-                if let Some(e) = pred_run(chars, p + 2, |c| c >= '0' && c <= '7') {
+                if let Some(e) = pred_run(chars, p + 2, |c| ('0'..='7').contains(&c)) {
                     return Some(e);
                 }
             }
@@ -633,6 +633,7 @@ impl Config {
 
 /// Applies the OptionalLStrip logic to text range [text_start..tag_start).
 /// Returns (data_end, newlines_stripped).
+#[allow(clippy::needless_range_loop)]
 fn apply_strip(
     cfg: &Config,
     chars: &[char],
@@ -731,7 +732,8 @@ fn python_repr_char(c: char) -> String {
     }
 }
 
-pub fn tokenize(cfg: &Config, source: &str, state: Option<&str>) -> Result<Vec<Tok>, LexError> {
+#[allow(clippy::needless_range_loop)]
+    pub fn tokenize(cfg: &Config, source: &str, state: Option<&str>) -> Result<Vec<Tok>, LexError> {
     let norm = normalize_source(cfg, source);
     let chars: Vec<char> = norm.chars().collect();
     let n = chars.len();

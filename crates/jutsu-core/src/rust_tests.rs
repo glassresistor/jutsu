@@ -7,7 +7,8 @@ use crate::rust_filters::NativeEnv;
 
 fn num_mod(v: &RValue, m: i128) -> Option<i128> {
     match v.as_num() {
-        Some(crate::values::Num::Int(i)) => Some(if m < 0 { ((i % m) + m) % m } else { (i % m + m) % m }),
+        // python-style modulo: result takes the sign of the divisor
+        Some(crate::values::Num::Int(i)) => Some(((i % m) + m) % m),
         _ => None,
     }
 }
@@ -67,7 +68,7 @@ pub fn apply_test(env: &NativeEnv, name: &str, value: RValue, args: Vec<RValue>)
         "upper" => is_upper(&value.to_str()),
         // native engine has no Markup objects flowing through, so nothing is escaped.
         "escaped" => false,
-        "sameas" => match &args[0] { other => value == *other },
+        "sameas" => { let other = &args[0]; value == *other },
         "in" => contains(&args[0], &value),
         "odd" => num_mod(&value, 2) == Some(1),
         "even" => num_mod(&value, 2) == Some(0),

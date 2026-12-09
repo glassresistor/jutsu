@@ -9,7 +9,11 @@ features = ["pyo3/extension-module"]
 
 [project]
 name = "jutsu"
-version = "0.1.dev0"
+# Versioning policy (Phase F): keep the jinja2-compatible minor line so that
+# `pip install jinja2` compatibility claims can be tested against jutsu.
+# Patch/dev suffixes track our own fork; bumping the minor line is a breaking
+# event and must be justified in STATUS.md.
+version = "3.1.0"
 description = "Jinja2 template engine with a Rust core (WIP port)."
 requires-python = ">=3.10"
 dependencies = ["MarkupSafe>=3.0"]

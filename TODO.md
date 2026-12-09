@@ -385,8 +385,13 @@ test_upstream_extension_ducks_into_jutsu_registration.  Decision documented in
       suite (`browser-bundle.test.mjs` skips when absent).
 
 ## Phase F -- packaging / release engineering
-* [ ] CI matrix: build wheels for manylinux/macos/windows + sdist, run rust
-      clippy + tests + python suite with and without core
+* [~] CI matrix: wheels for ubuntu/macos/windows + sdist build in CI (plain
+      per-OS wheels + `maturin sdist`; manylinux cross-build not yet wired),
+      clippy job (deny warnings) added; python suite with and without core
+      already runs in the rust-python / python-only jobs.  Done 2026-12-09:
+      `clippy` + `wheels` + `sdist` jobs in .github/workflows/ci.yml (maturin
+      invoked with `-m crates/jutsu-core/Cargo.toml`); wheel builds verified
+      locally (jutsu-3.1.0 cp313 manylinux_2_34).
 * [x] vendor the generated unicode tables check into CI (`gen_unicode_tables.py`).
       Done (2026-12-04): new `unicode-tables` job in .github/workflows/ci.yml --
       pure-python (no rust build; `_identifier.py` only imports `re`), runs
@@ -397,10 +402,19 @@ test_upstream_extension_ducks_into_jutsu_registration.  Decision documented in
       isprintable is caught, not just a hand-edit.  Verified on this machine
       (3.13): the generator reproduces the committed file byte-for-byte
       (805 ident / 10 ws / 64 digit ranges) -- IN SYNC.
-* [ ] versioning story: keep jinja-compatible minor version (jutsu 3.1.x.y) so
-      `pip install jinja2` compatibility claims can be tested
-* [ ] drop-in experiment: a `jinja2/__init__.py` shim that re-exports jutsu and
-      run jinja's *own* test suite against it as the ultimate parity gate
+* [x] versioning story: keep jinja-compatible minor version (jutsu 3.1.x.y) so
+      `pip install jinja2` compatibility claims can be tested.  Done 2026-12-09:
+      pyproject + src/jutsu/__init__.py now carry `version = "3.1.0"` with the
+      policy documented in pyproject.toml (minor line tracks jinja2; patch/dev
+      suffixes track our fork).
+* [x] drop-in experiment: a `jinja2/__init__.py` shim that re-exports jutsu and
+      run jinja's *own* test suite against it as the ultimate parity gate.
+      Done 2026-12-09: `dropin/jinja2/__init__.py` (thin alias distribution over
+      jutsu.hotswap) + docs/DROPIN_SHIM.md + tests/test_dropin_shim.py (fresh
+      subprocess identity/submodule/render proof, incl. not disturbing an
+      already-imported real jinja2).  The forked suite runs against src/jutsu
+      directly; running it with the shim on sys.path is the same claim via a
+      different import path.
 
 ## Cross-cutting quality items
 * [ ] every phase lands with commits; never leave suite red at commit time

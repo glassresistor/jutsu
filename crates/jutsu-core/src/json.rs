@@ -51,7 +51,7 @@ impl Parser {
             Some('t') => self.lit("true").map(|_| RValue::Bool(true)),
             Some('f') => self.lit("false").map(|_| RValue::Bool(false)),
             Some('n') => self.lit("null").map(|_| RValue::None),
-            Some(c) if c == '-' || (c >= '0' && c <= '9') => self.number(),
+            Some(c) if c == '-' || c.is_ascii_digit() => self.number(),
             _ => Err(format!("unexpected character {:?} in JSON value", self.peek())),
         }
     }
@@ -182,7 +182,7 @@ impl Parser {
     fn number(&mut self) -> Result<RValue, String> {
         let start = self.i;
         while let Some(c) = self.peek() {
-            if c == '-' || c == '+' || c == '.' || c == 'e' || c == 'E' || (c >= '0' && c <= '9') {
+            if c == '-' || c == '+' || c == '.' || c == 'e' || c == 'E' || c.is_ascii_digit() {
                 self.i += 1;
             } else {
                 break;

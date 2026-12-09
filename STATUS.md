@@ -16,6 +16,27 @@ whose long-term goal is to replace the Python implementation with a Rust core,
 shipped to Python (and later JavaScript/wasm) as packages that keep working with
 the existing Jinja2 extensions and ecosystem.
 
+
+## 2026-12-09 -- Phase F (packaging): clippy + wheels/sdist CI, versioning, drop-in shim
+
+* Clippy pass over the pure-rust core: all warnings fixed (mechanical auto-fixes
+  plus manual parser/lexer/tests cleanups; `num_mod` simplified to a single
+  python-style modulo formula). `cargo clippy --workspace --locked --no-default-features`
+  is now warning-free; CI denies warnings (`clippy` job in .github/workflows/ci.yml).
+* Wheel build matrix + sdist: new `wheels` job (ubuntu/macos/windows x py3.10/3.13,
+  maturin with `-m crates/jutsu-core/Cargo.toml`) and `sdist` job in CI. Wheel verified
+  locally: jutsu-3.1.0 cp313 manylinux_2_34 (release build green). manylinux cross-build
+  still open.
+* Versioning story: version bumped from 0.1.dev0 to **3.1.0** (jinja-compatible minor
+  line; policy documented in pyproject.toml). src/jutsu/__init__.py __version__ updated.
+* Drop-in shim experiment: `dropin/jinja2/__init__.py` (thin alias distribution over
+  jutsu.hotswap, rebinds sys.modules['jinja2']) + docs/DROPIN_SHIM.md +
+  tests/test_dropin_shim.py -- fresh-subprocess proof that `import jinja2` yields the
+  jutsu module object, submodules follow, rendering works through the alias, and an
+  already-imported real jinja2 is left untouched.
+* Verification (fresh): python 1064 passed / 1 skipped; rust core 55 passed; clippy clean;
+  wheel + sdist build green.
+
 ## Layout
 
     pyproject.toml            maturin build backend (rust core + python package)
