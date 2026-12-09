@@ -9,6 +9,6 @@
   },
   "license": "BSD-3-Clause",
   "scripts": {
-    "test": "node --test test/"
+    "test": "node --test test/*.test.mjs"
   }
 }

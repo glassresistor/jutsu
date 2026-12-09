@@ -51,8 +51,13 @@ jobs:
       - name: Cache cargo
         uses: Swatinem/rust-cache@v2
 
-      - name: Rust tests
-        run: cargo test --workspace --locked
+      # Pure-Rust core tests, built without the pyo3 feature.  With default
+      # features the test/example binaries would reference python C-API symbols
+      # (_Py_Dealloc via Py<PyAny> drops), which the extension-module feature
+      # never links against libpython.  The pyo3 boundary is exercised by the
+      # pytest suite below instead.
+      - name: Rust tests (pure-rust core)
+        run: cargo test --workspace --no-default-features --locked
 
       - name: Build rust core
         run: cargo build --release --locked

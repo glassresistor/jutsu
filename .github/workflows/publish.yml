@@ -42,9 +42,6 @@ jobs:
           rustup default stable
           rustup target add wasm32-unknown-unknown
 
-      - name: Install wasm-pack
-        run: curl https://rustwasm.github.io/wasm-pack/installer/init.sh -sSf | sh
-
       - name: Cache cargo
         uses: Swatinem/rust-cache@v2
 
@@ -57,21 +54,24 @@ jobs:
           cp target/release/lib_jutsu.so src/jutsu/_jutsu.so
           PYTHONPATH=src python -c "from jutsu.rust_parse import has_rust_core; assert has_rust_core(), 'rust core not loaded'"
 
-      # --- Build the WASM package ---
+      # --- Build the WASM package (hand-written FFI -- no wasm-bindgen/wasm-pack;
+      # see wasm/src/ffi.rs and docs/PROCESS_E.md) ---
       - name: Build WASM
         working-directory: wasm
-        run: wasm-pack build --target web
+        run: |
+          cargo build --release --target wasm32-unknown-unknown
+          mkdir -p pkg
+          cp target/wasm32-unknown-unknown/release/jutsu_wasm.wasm pkg/jutsu_wasm.wasm
 
-      - name: Verify WASM tokenizes
+      - name: Verify WASM renders
         working-directory: wasm
         run: |
           node --input-type=module -e "
-          import { readFileSync } from 'fs';
-          import init, { tokenize } from './pkg/jutsu_wasm.js';
-          await init(readFileSync('./pkg/jutsu_wasm_bg.wasm'));
-          const toks = JSON.parse(tokenize('Hello {{ name }}!'));
-          if (toks.length < 3) throw new Error('unexpected token count: ' + toks.length);
-          console.log('WASM OK:', toks.length, 'tokens');
+          import { loadWasmBackend } from '../js/src/wasm-backend.mjs';
+          const backend = await loadWasmBackend('./pkg/jutsu_wasm.wasm');
+          const out = backend.render('Hello {{ name }}!', { name: 'world' });
+          if (out !== 'Hello world!') throw new Error('unexpected render: ' + JSON.stringify(out));
+          console.log('WASM OK:', JSON.stringify(out));
           "
 
       # --- Upload artifacts (always available from the Actions tab) ---
