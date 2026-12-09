@@ -149,3 +149,22 @@ jobs:
             release-assets/wasm/jutsu_wasm_bg.wasm
             release-assets/wasm/jutsu_wasm.js
             release-assets/wasm/jutsu_wasm.d.ts
+
+  # ---------------------------------------------------------------------------
+  # Publish the pure-rust core to crates.io (on tag push).
+  # Uses the CARGO_REGISTRY_TOKEN secret; never publish from a local machine.
+  # ---------------------------------------------------------------------------
+  crates-io:
+    name: Publish jutsu-core to crates.io
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Rust
+        run: rustup default stable
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+      - name: Publish to crates.io
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+        run: cargo publish -p jutsu-core --locked
