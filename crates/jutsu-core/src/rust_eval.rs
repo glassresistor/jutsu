@@ -387,7 +387,7 @@ impl Eval {
                 if !l.truthy() { Ok(l) } else { self.eval(&args[1]) }
             }
 
-            "Compare" => self.eval_compare(&args),
+            "Compare" => self.eval_compare(args),
             "CondExpr" => {
                 let t = self.eval(&args[0])?;
                 if t.truthy() {
@@ -458,9 +458,9 @@ impl Eval {
                 Ok(obj.getitem(&key).unwrap_or(RValue::Undefined))
             }
 
-            "Filter" => self.eval_filter(&args),
-            "Test" => self.eval_test(&args),
-            "Call" => self.eval_call(&args),
+            "Filter" => self.eval_filter(args),
+            "Test" => self.eval_test(args),
+            "Call" => self.eval_call(args),
 
             // Declined (R1): tuple *values* have no native rendering form.
             "Tuple" => Err(unsupported(
@@ -512,13 +512,11 @@ impl Eval {
                         type_name(b)
                     )));
                 }
-                Ok(match (op, c) {
-                    ("lt", Cmp::Less) => true,
-                    ("lteq", Cmp::Less | Cmp::Equal) => true,
-                    ("gt", Cmp::Greater) => true,
-                    ("gteq", Cmp::Greater | Cmp::Equal) => true,
-                    _ => false,
-                })
+                Ok(matches!((op, c),
+                    ("lt", Cmp::Less)
+                    | ("lteq", Cmp::Less | Cmp::Equal)
+                    | ("gt", Cmp::Greater)
+                    | ("gteq", Cmp::Greater | Cmp::Equal)))
             }
             "in" => Ok(contains(b, a)),
             "notin" => Ok(!contains(b, a)),

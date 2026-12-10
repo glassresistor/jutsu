@@ -56,7 +56,7 @@ fn do_abs(v: RValue) -> Result<RValue, EvalErr> {
 
 fn do_int(value: &RValue, default: Option<&RValue>, base: Option<&RValue>) -> Result<RValue, EvalErr> {
     if value.is_undefined() { return Err(EvalErr::UndefinedOp("int".into())); }
-    let dflt = default.map(|d| d.clone()).unwrap_or(RValue::Int(0));
+    let dflt = default.cloned().unwrap_or(RValue::Int(0));
     let b = base.and_then(|b| match b { RValue::Int(i) => Some(*i), _ => None }).unwrap_or(10);
     match value {
         RValue::Int(i) => Ok(RValue::Int(*i)),
@@ -93,7 +93,7 @@ fn parse_int_str(s: &str, base: i128) -> Option<i128> {
 
 fn do_float(value: &RValue, default: Option<&RValue>) -> Result<RValue, EvalErr> {
     if value.is_undefined() { return Err(EvalErr::UndefinedOp("float".into())); }
-    let dflt = default.map(|d| d.clone()).unwrap_or(RValue::Float(0.0));
+    let dflt = default.cloned().unwrap_or(RValue::Float(0.0));
     match value {
         RValue::Int(i) => Ok(RValue::Float(*i as f64)),
         RValue::Bool(bv) => Ok(RValue::Float(if *bv { 1.0 } else { 0.0 })),
@@ -118,7 +118,7 @@ fn do_reverse(value: &RValue) -> Result<RValue, EvalErr> {
 
 fn do_sort(_env: &NativeEnv, value: &RValue, args: Vec<RValue>) -> Result<RValue, EvalErr> {
     let items = value.iter_items()?;
-    let reverse = args.get(0).map(|v| v.truthy()).unwrap_or(false);
+    let reverse = args.first().map(|v| v.truthy()).unwrap_or(false);
     // case-insensitive string sort by default (python sorted with str key)
     let mut decorated: Vec<(String, RValue)> = items.into_iter().map(|v| (v.to_str(), v)).collect();
     decorated.sort_by(|a, b| a.0.cmp(&b.0));
@@ -152,7 +152,7 @@ pub fn getitem_or_attr(obj: &RValue, arg: &RValue) -> RValue {
 }
 
 fn do_join(env: &NativeEnv, value: &RValue, args: Vec<RValue>) -> Result<RValue, EvalErr> {
-    let dflt = args.get(0).cloned().unwrap_or(RValue::Str(String::new()));
+    let dflt = args.first().cloned().unwrap_or(RValue::Str(String::new()));
     let attribute = args.get(1).and_then(|a| match a { RValue::Str(s) => Some(s.clone()), _ => None });
     let items = value.iter_items()?;
     let parts: Vec<String> = if let Some(attr) = attribute {
@@ -165,7 +165,7 @@ fn do_join(env: &NativeEnv, value: &RValue, args: Vec<RValue>) -> Result<RValue,
 
 fn do_replace(value: &RValue, args: Vec<RValue>) -> Result<RValue, EvalErr> {
     let s = value.to_str();
-    let old = args.get(0).map(|v| v.to_str()).unwrap_or_default();
+    let old = args.first().map(|v| v.to_str()).unwrap_or_default();
     let new = args.get(1).map(|v| v.to_str()).unwrap_or_default();
     let count = args.get(2).and_then(|c| match c { RValue::Int(i) => Some(*i), _ => None }).unwrap_or(-1);
     Ok(RValue::Str(replace_count(&s, &old, &new, count)))
@@ -265,8 +265,8 @@ pub fn apply_filter(
 
         "length" | "count" => Ok(RValue::Int(py_len(&value) as i128)),
         "abs" => do_abs(value),
-        "int" => do_int(&value, args.get(0), args.get(1)),
-        "float" => do_float(&value, args.get(0)),
+        "int" => do_int(&value, args.first(), args.get(1)),
+        "float" => do_float(&value, args.first()),
 
         "default" | "d" => {
             let dflt = args.first().cloned().unwrap_or(RValue::Str(String::new()));

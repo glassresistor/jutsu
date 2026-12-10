@@ -140,6 +140,7 @@ impl RValue {
     }
 
     /// Python `==` semantics (always defined; mixed types are just unequal).
+    #[allow(clippy::should_implement_trait)]
     pub fn eq(&self, other: &RValue) -> bool {
         if std::ptr::eq(self, other) {
             return true;

@@ -4,4 +4,6 @@
 set -euo pipefail
 cd "$(dirname "$0")/../js"
 echo "== @jutsu/core: node --test =="
-node --test test/
+# Explicit file list: Node < 23's test runner rejects directory arguments
+# (it tries to execute the path as a module), so glob the test files.
+node --test test/*.test.mjs

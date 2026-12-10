@@ -32,10 +32,7 @@ fn unescape(s: &str) -> String {
                 for _ in 0..digits {
                     if let Some(ch) = it.next() { hex.push(ch); }
                 }
-                match u32::from_str_radix(&hex, 16).ok().and_then(char::from_u32) {
-                    Some(c) => out.push(c),
-                    None => {}
-                }
+                if let Some(c) = u32::from_str_radix(&hex, 16).ok().and_then(char::from_u32) { out.push(c) }
             }
             Some(other) => {
                 // unknown escape: keep the backslash and the char (best effort)

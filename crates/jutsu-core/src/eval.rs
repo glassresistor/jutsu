@@ -1600,7 +1600,7 @@ impl<'py> Ev<'py> {
             Some((key, vals)) => {
                 // Shallow-copy the template kwargs: the merged dict is ours to
                 // extend, the original must stay untouched.
-                let mut merged = kw
+                let merged = kw
                     .as_ref()
                     .cloned()
                     .unwrap_or_else(|| PyDict::new(self.py));

@@ -1,9 +1,7 @@
 name: CI
 
 on:
-  push:
-    branches:
-      - main
+  push: # all branches (per-ref concurrency below keeps runs independent)
   pull_request:
   workflow_dispatch:
 
@@ -53,8 +51,13 @@ jobs:
       - name: Cache cargo
         uses: Swatinem/rust-cache@v2
 
-      - name: Rust tests
-        run: cargo test --workspace --locked
+      # Pure-Rust core tests, built without the pyo3 feature.  With default
+      # features the test/example binaries would reference python C-API symbols
+      # (_Py_Dealloc via Py<PyAny> drops), which the extension-module feature
+      # never links against libpython.  The pyo3 boundary is exercised by the
+      # pytest suite below instead.
+      - name: Rust tests (pure-rust core)
+        run: cargo test --workspace --no-default-features --locked
 
       - name: Build rust core
         run: cargo build --release --locked
@@ -136,11 +139,15 @@ jobs:
         run: python scripts/check_hotswap.py
 
   # ---------------------------------------------------------------------------
-  # Unicode tables: regenerate from CPython's `re` / str.isprintable semantics
-  # and fail if the committed table drifted (hand-edited, or a Python-version
-  # change altered \s / \d / isprintable). Pure-python -- no rust build needed.
-  # Bracketed over the min + max supported interpreter so a version-specific
-  # drift in the character classes is caught, not just a hand-edit.
+  # Unicode tables: regenerate and fail if the committed table drifted.
+  # Pure-python -- no rust build needed.  The generator is deterministic:
+  # all four classes come from a pinned Unicode reference (scripts/
+  # unicode_classes_15.1.json), because CPython bundles different Unicode
+  # data per minor version (3.10 -> 15.0, 3.12/3.13 -> 15.1) and one
+  # compiled table can only match one version -- see the script header for
+  # the re-pin procedure.  Bracketed over min + max interpreters so the
+  # generator is proven to work (and agree) on both; --check-source runs in
+  # the canonical job to keep _identifier.py's pattern pinned.
   # ---------------------------------------------------------------------------
   unicode-tables:
     name: unicode tables in sync (${{ matrix.python-version }})
@@ -157,6 +164,11 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - name: Regenerate and check the committed table matches
         run: |
+          if [ "${{ matrix.python-version }}" = "3.13" ]; then
+            # canonical version: also verify _identifier.py still expands to
+            # the pinned ident class (catches pattern edits / python bumps)
+            python scripts/gen_unicode_tables.py --check-source
+          fi
           python scripts/gen_unicode_tables.py
           if git diff --exit-code -- crates/jutsu-core/src/unicode_tables.rs; then
             echo "unicode tables are in sync"
@@ -165,3 +177,67 @@ jobs:
             git diff -- crates/jutsu-core/src/unicode_tables.rs
             exit 1
           fi
+
+  # ---------------------------------------------------------------------------
+  # Phase F: rust clippy over the pure-rust core (deny warnings) + a wheel build
+  # matrix across OSes and python versions, plus an sdist.  The python suite
+  # with and without the rust core already runs in the jobs above.
+  # ---------------------------------------------------------------------------
+  clippy:
+    name: Rust clippy (pure-rust core)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Rust
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustup component add clippy
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+      - name: Clippy (deny warnings)
+        run: cargo clippy --workspace --locked --no-default-features -- -D warnings
+
+  wheels:
+    name: Wheel build (${{ matrix.os }} / py${{ matrix.python-version }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        python-version: ["3.10", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install build deps
+        run: python -m pip install --upgrade pip maturin
+      - name: Set up Rust
+        run: rustup default stable
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+      - name: Build wheel
+        run: python -m maturin build --release --locked -m crates/jutsu-core/Cargo.toml
+      - name: Install the built wheel and smoke test
+        shell: bash
+        run: |
+          python -m pip install target/wheels/*.whl
+          python -c "import jutsu; print('jutsu', jutsu.__version__)"
+
+  sdist:
+    name: sdist build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install build deps
+        run: python -m pip install --upgrade pip maturin
+      - name: Build sdist
+        run: python -m maturin sdist --out dist -m crates/jutsu-core/Cargo.toml
+      - name: Verify the sdist contains the rust core sources
+        run: tar -tzf dist/*.tar.gz | grep -q 'crates/jutsu-core/src/lib.rs'

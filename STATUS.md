@@ -16,6 +16,27 @@ whose long-term goal is to replace the Python implementation with a Rust core,
 shipped to Python (and later JavaScript/wasm) as packages that keep working with
 the existing Jinja2 extensions and ecosystem.
 
+
+## 2026-12-09 -- Phase F (packaging): clippy + wheels/sdist CI, versioning, drop-in shim
+
+* Clippy pass over the pure-rust core: all warnings fixed (mechanical auto-fixes
+  plus manual parser/lexer/tests cleanups; `num_mod` simplified to a single
+  python-style modulo formula). `cargo clippy --workspace --locked --no-default-features`
+  is now warning-free; CI denies warnings (`clippy` job in .github/workflows/ci.yml).
+* Wheel build matrix + sdist: new `wheels` job (ubuntu/macos/windows x py3.10/3.13,
+  maturin with `-m crates/jutsu-core/Cargo.toml`) and `sdist` job in CI. Wheel verified
+  locally: jutsu-3.1.0 cp313 manylinux_2_34 (release build green). manylinux cross-build
+  still open.
+* Versioning story: version bumped from 0.1.dev0 to **3.1.0** (jinja-compatible minor
+  line; policy documented in pyproject.toml). src/jutsu/__init__.py __version__ updated.
+* Drop-in shim experiment: `dropin/jinja2/__init__.py` (thin alias distribution over
+  jutsu.hotswap, rebinds sys.modules['jinja2']) + docs/DROPIN_SHIM.md +
+  tests/test_dropin_shim.py -- fresh-subprocess proof that `import jinja2` yields the
+  jutsu module object, submodules follow, rendering works through the alias, and an
+  already-imported real jinja2 is left untouched.
+* Verification (fresh): python 1064 passed / 1 skipped; rust core 55 passed; clippy clean;
+  wheel + sdist build green.
+
 ## Layout
 
     pyproject.toml            maturin build backend (rust core + python package)
@@ -706,3 +727,75 @@ added to the JS layer:
 
 Everything above re-verified green on a clean rebuild (native 55, wasm FFI 5,
 node 183, differential 59/59, hotswap all pass).
+
+## Working state (2026-12-08): browser bundle -- last piece of the Phase E node-package item
+
+The `@jutsu/core` TODO item's remaining sub-goal (single-file browser web
+bundle + isomorphic loader) landed; no bundler or wasm-pack involved, because
+the core is zero-import by design (`wasm/src/ffi.rs`) -- there is nothing to
+bundle, only bytes to embed.
+
+* **Isomorphic loader** (`js/src/wasm-backend.mjs`): rewritten with zero
+  static node imports (node builtins are now lazy, behind runtime detection),
+  so the same file runs in Node and in a browser.  `loadWasmBackend(source)`
+  accepts a file path (Node) / URL (browser, fetched; URLs also fetch in Node)
+  / raw wasm bytes (everywhere).  The FFI wrapper was factored into an
+  exported pure function `instantiateBackend(bytes)` -- single source of truth
+  for the boundary logic.  Backward compatible: all pre-existing call sites
+  (`loadWasmBackend()` default, `jutsuWasmBackend()`) unchanged.
+* **Single-file browser bundle** (`scripts/build_browser_bundle.mjs` ->
+  `js/dist/jutsu-wasm-browser.mjs`): generator embeds the built wasm as base64
+  and copies `instantiateBackend` verbatim from wasm-backend.mjs (with a purity
+  guard that fails if it ever gains node imports), then self-verifies by
+  importing the bundle and rendering a smoke template before exiting.  A page
+  does `import { loadWasmBackend } from "./jutsu-wasm-browser.mjs"` -- no
+  server, fetch or build step at the use site.
+* **Tests**: new `js/test/browser-bundle.test.mjs` (self-contained check,
+  embedded render cases incl. autoescape + R1 decline; skips when unbuilt) and
+  two additions to `wasm-backend.test.mjs` exercising the browser code paths
+  from Node (fetch over a local HTTP server; raw bytes).  Node suite **189**
+  passed on Node v22.23.5.
+* **CI** (`e-js-wasm.yml` rust-wasm job): "Build single-file browser bundle"
+  step before the JS suite; `scripts/build_wasm.sh` also builds it locally when
+  node is available (guarded, so the pre-setup-node CI position stays valid).
+* js/README.md gains a "Browser / single-file bundle" section; TODO.md Phase E
+  node-package item closed.
+
+## Working state (2026-12-08): main CI red -- four independent regressions fixed
+
+CI on `main` (`acdaca3`) was failing in three workflows. Root causes and fixes
+(branch `fix/main-tests`, one commit each):
+
+* **`ci.yml` "Rust tests" (all 4 python jobs)** -- link failure
+  `undefined symbol: _Py_Dealloc`.  The pure-rust decoupling left the test/
+  example binaries referencing pyo3 C-API symbols (`ParseErr.lexerr` is
+  `Arc<Py<PyAny>>` under the pyo3 feature; its Drop calls `register_decref`,
+  and any parser error path pulls it in), while the `extension-module`
+  feature never links libpython.  Fix: run the unit tests with
+  `--no-default-features` (the pure-rust core -- the same canonical command
+  `build_wasm.sh` / Phase E already use; verified 55 passed).  The pyo3
+  boundary is exercised by this job's pytest suite instead.
+* **`ci.yml` "unicode tables" (both jobs)** -- first run of the job added in
+  Phase F: `gen_unicode_tables.py` imported `jutsu._identifier` through the
+  package, pulling markupsafe in via `jutsu/__init__`, but that job installs
+  nothing.  Fix: load `_identifier.py` directly from its source file (it only
+  imports `re`); generator output unchanged (verified with `python -S`, no
+  drift).
+* **Phase E JS suite (both jobs)** -- `node --test test/` fails on CI's Node 22:
+  the < 23 test runner rejects directory positional arguments (tries to execute
+  the path as a module -> MODULE_NOT_FOUND).  Fix: glob `test/*.test.mjs`
+  explicitly in `scripts/build_js.sh` + `package.json`; verified 183/183 on
+  Node v22.23.5.
+* **Publish "Build WASM"** -- the hand-written FFI rewrite (E5/E6) removed
+  wasm-bindgen from the wasm crate, so `wasm-pack build --target web` died with
+  "Ensure that you have wasm-bindgen as a dependency".  Fix: build directly
+  with `cargo build --release --target wasm32-unknown-unknown` (like
+  build_wasm.sh), copy the module into `pkg/`, and verify through the
+  hand-written loader (`render('Hello {{ name }}!') == 'Hello world!'`) instead
+  of the stale generated `tokenize` bindings; dropped the unused wasm-pack
+  install step.
+
+All previously failing steps re-verified locally with the exact CI commands:
+cargo test (pure-rust) 55 passed; cargo build --release ok; rust core loads;
+pytest **1064 passed, 1 skipped**; unicode generator in sync; node 22 suite
+183/183; wasm render check ok.
