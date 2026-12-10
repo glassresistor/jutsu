@@ -160,6 +160,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      # Pin Python so the pyo3 build (0.23.x) finds a supported interpreter;
+      # ubuntu-latest ships Python 3.14, which pyo3 0.23 rejects.
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
       - name: Set up Rust
         run: rustup default stable
       - name: Cache cargo
