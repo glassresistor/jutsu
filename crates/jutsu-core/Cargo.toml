@@ -2,7 +2,7 @@
 name = "jutsu-core"
 # Versioning policy (Phase F): minor line tracks jinja2 (3.1.x) so that
 # `pip install jinja2` compatibility claims can be tested against jutsu.
-version = "3.1.0"
+version = "3.1.2"
 edition = "2021"
 readme = "README.md"
 description = "Rust core for the jutsu template engine (a fork of Jinja2): lexer, parser and tree-walking evaluator, with a pure-Rust no-CPython build for WASM/Node."
