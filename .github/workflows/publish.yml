@@ -146,9 +146,7 @@ jobs:
           generate_release_notes: true
           files: |
             release-assets/lib_jutsu.so
-            release-assets/wasm/jutsu_wasm_bg.wasm
-            release-assets/wasm/jutsu_wasm.js
-            release-assets/wasm/jutsu_wasm.d.ts
+            release-assets/wasm/jutsu_wasm.wasm
 
   # ---------------------------------------------------------------------------
   # Publish the pure-rust core to crates.io (on tag push).
