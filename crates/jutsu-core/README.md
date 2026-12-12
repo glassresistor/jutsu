@@ -86,6 +86,15 @@ The same pure-Rust core compiles to `wasm32-unknown-unknown`; see `docs/PROCESS_
 ```bash
 cargo run --release --no-default-features -p jutsu-core --example bench_render [N]
 cargo run --no-default-features -p jutsu-core --example dump_ast
+cargo run --no-default-features -p jutsu-core --example render   # minimal end-to-end demo
+```
+
+## Profiling
+
+The pyo3 evaluator has optional wall-clock profiling behind the `prof` feature (off by default, zero-cost when off). Build with it to time hot paths and count events; stats print to stderr on flush:
+
+```bash
+cargo build --features "pyo3 prof" -p jutsu-core
 ```
 
 ## License

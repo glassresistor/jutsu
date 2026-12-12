@@ -8,7 +8,7 @@ readme = "README.md"
 description = "Rust core for the jutsu template engine (a fork of Jinja2): lexer, parser and tree-walking evaluator, with a pure-Rust no-CPython build for WASM/Node."
 license = "BSD-3-Clause"
 repository = "https://github.com/glassresistor/jutsu"
-homepage = "https://github.com/glassresistor/jutsu"
+documentation = "https://docs.rs/jutsu-core"
 keywords = ["template", "jinja2", "rust", "wasm"]
 categories = ["text-processing"]
 
@@ -24,3 +24,6 @@ pyo3 = { version = "0.23", features = ["extension-module", "py-clone"], optional
 [features]
 default = ["pyo3"]
 pyo3 = ["dep:pyo3"]
+# Wall-clock profiling hooks in the pyo3 evaluator (eval.rs): time() around hot
+# paths plus add()/flush() counters. Off by default and zero-cost when off.
+prof = []

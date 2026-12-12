@@ -6,6 +6,22 @@
 //! carried as native `values::RValue` (not `Arc<Py<PyAny>>`) so the non-pyo3
 //! build needs no CPython; the pyo3 boundary converts at `to_ptokens` /
 //! `av_to_py`.
+//!
+//! # Pure-Rust usage (no CPython)
+//!
+//! Built with `--no-default-features`, the engine runs entirely in Rust via
+//! [`rust_eval::render`]:
+//!
+//! ```
+//! use std::collections::HashMap;
+//! use _jutsu::rust_eval::render;
+//! use _jutsu::values::RValue;
+//!
+//! let mut vars = HashMap::new();
+//! vars.insert("name".to_string(), RValue::Str("world".into()));
+//! let out = render("Hello {{ name }}!", &vars, false).unwrap();
+//! assert_eq!(out, "Hello world!");
+//! ```
 
 pub mod json;
 pub mod lexer;
@@ -17,6 +33,8 @@ pub mod wrap;
 pub mod rust_eval;
 pub mod rust_filters;
 pub mod rust_tests;
+#[cfg(feature = "prof")]
+pub mod prof;
 
 #[cfg(feature = "pyo3")]
 pub mod eval;
