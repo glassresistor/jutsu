@@ -18,13 +18,23 @@ PLAN_*.md and ACCEPTED_DIVERGENCES.md). `X` = done, `[ ]` = open.
 
 ### Release engineering (Phase F remainder)
 
-* [ ] **manylinux cross-build**: plain per-OS wheels + sdist already run in CI
-  (`wheels` / `sdist` jobs, verified locally for cp313 manylinux_2_34); wire the
-  manylinux cross-build so one artifact covers all supported CPython versions.
-  Exit: release workflow produces a manylinux wheel matrix (cp310–cp313+) plus
-  sdist without manual steps.
-* [ ] **publish dry-run**: `maturin build --release` + twine check against a test
-  index; decide first public version and tag scheme once the wheel matrix is in.
+* [~] **manylinux cross-build** — landed locally, pending first CI run: new
+  `wheels-manylinux` job in .github/workflows/ci.yml builds portable x86_64
+  wheels for cp310–cp313 via cibuildwheel inside pypa manylinux containers,
+  with an in-container install+render smoke test. Supporting fix: `[tool.maturin]
+  manifest-path` now points at crates/jutsu-core/Cargo.toml so plain PEP 517
+  builds work (verified locally with `pip wheel .`). aarch64 + musllinux are
+  deliberate follow-ups (QEMU cross-config / separate images). Exit: first green
+  run of the job on CI producing manylinux-tagged wheels.
+* [x] **publish dry-run** — done locally (2026-12-22): `maturin build --release`
+  + `maturin sdist` both succeed; `twine check` passes clean for wheel and sdist
+  after adding `readme = "README.md"`; a clean venv install of the built wheel
+  imports jutsu, reports the right version, and renders. This dry-run caught a
+  real bug: `src/jutsu/__init__.py` was stuck at 3.1.0 while pyproject/Cargo said
+  3.1.3 (fixed + guarded by tests/test_version_sync.py). Remaining for first
+  public release: tag scheme decision (`vX.Y.Z` matching the crates.io job's
+  trigger) and a TestPyPI/PyPI upload step — deliberately not wired until the
+  wheel matrix has had a green CI run.
 
 ### Engine backlog (post-flip, evidence-gated — do not start without measurements)
 
