@@ -116,9 +116,13 @@ def serve_verdict(template, ctx):
 
     Runs only the compile-time analyses against a real python ``Context``
     (never executing), and returns ``(supported, reason)``.  A supported
-    verdict additionally guarantees the template reaches no other template
-    (no extends/include/import nodes), which is what lets evaluation render
-    start-to-finish without declining part-way -- the never-guess invariant.
+    verdict guarantees evaluation renders start-to-finish without declining
+    part-way -- the never-guess invariant.  As of slice C-v8b increment A,
+    ``{% include %}`` / ``{% import %}`` / ``{% from ... import %}`` are
+    allowed: their orchestration is native in the rust evaluator and target
+    bodies render through python's own loader+codegen machinery, so no
+    mid-render decline path exists for them.  ``{% extends %}`` remains
+    refused until verdict-time parent-source resolution (increment B) lands.
     """
     env = template.environment
     src = _template_source(template)

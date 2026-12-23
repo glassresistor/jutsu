@@ -16,6 +16,29 @@ whose long-term goal is to replace the Python implementation with a Rust core,
 shipped to Python (and later JavaScript/wasm) as packages that keep working with
 the existing Jinja2 extensions and ecosystem.
 
+## 2026-12-22 -- Release engineering + C-v8b increment A
+
+* **Publish dry-run done locally**: `maturin build --release` / `sdist` succeed;
+  `twine check` clean after adding `readme = "README.md"`; a clean venv install of the
+  built wheel imports, reports the right version and renders. The dry-run caught a real
+  bug: `src/jutsu/__init__.py` was stuck at 3.1.0 while pyproject/Cargo said 3.1.3 (bump
+  commits missed it) -- fixed and now guarded by `tests/test_version_sync.py` (pins
+  pyproject == Cargo.toml == `__version__` and the jinja-compatible 3.1.x minor line).
+* **manylinux wheel matrix landed** (`wheels-manylinux` job in ci.yml): cibuildwheel
+  builds portable x86_64 wheels for cp310--cp313 inside pypa manylinux containers with an
+  in-container install+render smoke test. Supporting fix: `[tool.maturin] manifest-path`
+  points at `crates/jutsu-core/Cargo.toml` so plain PEP 517 builds work (verified locally
+  via `pip wheel .`). Pending first green CI run; aarch64/musllinux are deliberate
+  follow-ups.
+* **C-v8b increment A**: the serve verdict no longer refuses `{% include %}` /
+  `{% import %}` / `{% from ... import %}` templates -- their orchestration is native in
+  `eval.rs` (slice C-v5) and target bodies render through python's loader+codegen, so
+  there is no mid-render decline path. Verified: such templates now flip to rust-served
+  (`_rust_serve_decide` True where they previously were False) with byte-correct output;
+  full suite green at 1068 passed / 1 skipped under BOTH `JUTSU_RUST_EVAL=1` and `=0`,
+  pure-rust core tests 55+1, clippy clean. `{% extends %}` stays refused until increment B
+  (verdict-time parent-source resolution through the loaders) lands -- `get_unit` needs
+  parents' tokens from the srcs channel that `render_served` does not yet populate.
 
 ## 2026-12-09 -- Phase F (packaging): clippy + wheels/sdist CI, versioning, drop-in shim
 

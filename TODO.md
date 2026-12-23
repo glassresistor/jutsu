@@ -38,11 +38,18 @@ PLAN_*.md and ACCEPTED_DIVERGENCES.md). `X` = done, `[ ]` = open.
 
 ### Engine backlog (post-flip, evidence-gated — do not start without measurements)
 
-* [ ] **C-v8b: cross-template serving** — include/import/extends targets served by
-  rust when eligible instead of implicitly python-compiled via loaders; join-path /
-  `tname` semantics preserved. Exit: the join-path suite in `tests/test_rust_eval.py`
-  stays green, differential corpora show zero success-path mismatches with rust-served
-  parents/children, full suite green under both `JUTSU_RUST_EVAL=1` and `=0`.
+* [~] **C-v8b: cross-template serving** — increment A landed (2026-12-22):
+  `{% include %}` / `{% import %}` / `{% from ... import %}` templates are now
+  rust-served through `Template.render` instead of always falling back to python
+  codegen; their target bodies still render via python's loader+codegen machinery
+  (the C-v5 design), which has no mid-render decline path. Verified: suite green at
+  1068 passed / 1 skipped under both flag settings, pure-rust core tests + clippy clean.
+  Remaining for full closure — increment B: `{% extends %}` parents resolved and served
+  by rust (verdict-time source collection through the loaders with join-path/`tname`
+  semantics preserved; `get_unit` currently needs a srcs channel `render_served` does not
+  populate). Exit: the join-path suite in `tests/test_rust_eval.py` stays green, an
+  extends-chain template renders rust-served end-to-end with byte-identical output,
+  full suite green under both `JUTSU_RUST_EVAL=1` and `=0`.
 * [ ] **D5 backlog** — extension hot paths in the rust parser/evaluator, dynamic call
   arguments (`*a` / `**k`) support, async runtime modeling. All are currently
   correct-by-fallback; revisit only with post-flip evidence that a fallback is hot.

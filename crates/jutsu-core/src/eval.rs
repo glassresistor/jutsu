@@ -4844,10 +4844,18 @@ pub fn check_supported<'py>(
             EvalErr::Exc(_) => ServeVerdict::Refused("analysis error".into()),
         };
     }
-    for want in ["Extends", "Include", "Import", "FromImport"] {
-        if has_node_named(av, want) {
-            return ServeVerdict::Refused(format!("{want} node (cross-template)").into());
-        }
+    // Slice C-v8b increment A: `{% include %}` / `{% import %}` /
+    // `{% from ... import %}` orchestration is native in this evaluator
+    // (`Ev::exec_include` / `import_common`, slice C-v5): the lookup function,
+    // ignore-missing guard and with/without-context split mirror codegen, and
+    // target bodies render through python's own loader+codegen machinery at
+    // runtime -- so these nodes can never decline part-way through a serve.
+    // `{% extends %}` stays refused until verdict-time parent-source resolution
+    // lands (increment B): `get_unit` needs the parents' tokens from the srcs
+    // channel, which `render_served` does not yet populate, and a missing
+    // source would decline mid-render -- violating the never-guess invariant.
+    if has_node_named(av, "Extends") {
+        return ServeVerdict::Refused("Extends node (cross-template)".into());
     }
     ServeVerdict::Supported
 }
