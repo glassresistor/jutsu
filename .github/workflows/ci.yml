@@ -226,6 +226,49 @@ jobs:
           python -m pip install target/wheels/*.whl
           python -c "import jutsu; print('jutsu', jutsu.__version__)"
 
+  # ---------------------------------------------------------------------------
+  # manylinux wheel matrix: one job, every supported CPython version (cp310-
+  # cp313; pyo3 0.23 does not support newer interpreters), built inside pypa
+  # manylinux containers so the artifacts are portable instead of runner-glibc
+  # bound.  Builds via plain PEP 517 (pyproject.toml -> maturin backend); the
+  # [tool.maturin] manifest-path points at crates/jutsu-core/Cargo.toml since
+  # the root Cargo.toml is a workspace without a package section.
+  # ---------------------------------------------------------------------------
+  wheels-manylinux:
+    name: manylinux wheels (py${{ matrix.cpython }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        cpython: ["cp310", "cp311", "cp312", "cp313"]
+    env:
+      CIBW_BUILD: ${{ matrix.cpython }}-*
+      # x86_64 only for now; aarch64 needs QEMU cross-config (follow-up).
+      CIBW_ARCHS_LINUX: x86_64
+      CIBW_SKIP: "*musllinux*"
+      CIBW_BEFORE_ALL_LINUX: >-
+        curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
+        && . "$HOME/.cargo/env" && rustup default stable
+      # Prove the wheel actually works in a clean container, not just builds:
+      # import + render through the installed package.
+      CIBW_TEST_COMMAND: >-
+        python -c "import jutsu; env = jutsu.Environment();
+        tpl = env.from_string('Hello {{ name }}!');
+        assert tpl.render(name='world') == 'Hello world!', tpl.render(name='world');
+        print('jutsu wheel smoke OK', jutsu.__version__)"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build manylinux wheels (cibuildwheel)
+        uses: pypa/cibuildwheel@v2.23.3
+        with:
+          package-dir: .
+      - name: Upload wheels
+        uses: actions/upload-artifact@v4
+        with:
+          name: manylinux-wheels-${{ matrix.cpython }}
+          path: wheelhouse/*.whl
+          if-no-files-found: error
+
   sdist:
     name: sdist build
     runs-on: ubuntu-latest
