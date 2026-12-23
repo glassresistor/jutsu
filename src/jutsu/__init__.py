@@ -40,7 +40,8 @@ from .utils import pass_eval_context as pass_eval_context
 from .utils import select_autoescape as select_autoescape
 
 
-__version__ = "3.1.0"  # see pyproject.toml versioning policy
+__version__ = "3.1.3"  # keep in sync with pyproject.toml + crates/jutsu-core/Cargo.toml
+# (guarded by tests/test_version_sync.py)
 
 
 def __getattr__(name: str) -> t.Any:
