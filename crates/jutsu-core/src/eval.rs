@@ -4633,6 +4633,59 @@ fn has_node_named(av: &Av, want: &str) -> bool {
     }
 }
 
+/// One level of `Const` unwrapping around a string literal: the rust parser
+/// wraps single-part strings as `Const([Str])`, so extends targets like
+/// `{% extends 'layout' %}` arrive in that shape (adjacent-literal joins and
+/// any other expression do not count as constant).
+fn const_str(av: &Av) -> Option<String> {
+    match av {
+        Av::Str(s) => Some(s.clone()),
+        Av::Node("Const", _, a) if a.len() == 1 => match &a[0] {
+            Av::Str(s) => Some(s.clone()),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// Slice C-v8b increment B: collect the `{% extends %}` target literals of a
+/// parsed tree.  `targets` gets every compile-time constant string argument;
+/// `dynamic` is set when any Extends node's target is *not* such a constant
+/// (a variable, an expression, ...), which python-side verdict resolution
+/// cannot follow and must therefore refuse to serve.
+///
+/// The walk descends through every construct -- extends may sit under `if`
+/// branches (`{% if p %}{% extends 'a' %}...` is legal and both literals are
+/// collected) -- mirroring how `has_node_named`/`any_scoped` traverse.
+pub fn collect_extends_targets(
+    av: &Av,
+    targets: &mut Vec<String>,
+    dynamic: &mut bool,
+) {
+    match av {
+        Av::List(inner) | Av::Tuple(inner) => {
+            for a in inner {
+                collect_extends_targets(a, targets, dynamic);
+            }
+        }
+        Av::Node(name, _, args) => {
+            if *name == "Extends" && !args.is_empty() {
+                match const_str(&args[0]) {
+                    Some(s) => targets.push(s),
+                    None => *dynamic = true,
+                }
+                // the target expression itself cannot hide further template
+                // nodes, so no descent into args here
+            } else {
+                for a in args {
+                    collect_extends_targets(a, targets, dynamic);
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
 /// Rust callable backing one compiled block function (slice C-v4).  Compiled
 /// block functions are module level and take the live context; they enter a
 /// fresh frame initialized from their own symbol analysis (no ancestor scope),
@@ -4850,12 +4903,17 @@ pub fn check_supported<'py>(
     // ignore-missing guard and with/without-context split mirror codegen, and
     // target bodies render through python's own loader+codegen machinery at
     // runtime -- so these nodes can never decline part-way through a serve.
-    // `{% extends %}` stays refused until verdict-time parent-source resolution
-    // lands (increment B): `get_unit` needs the parents' tokens from the srcs
-    // channel, which `render_served` does not yet populate, and a missing
-    // source would decline mid-render -- violating the never-guess invariant.
-    if has_node_named(av, "Extends") {
-        return ServeVerdict::Refused("Extends node (cross-template)".into());
+    // Slice C-v8b increment B: `{% extends %}` is allowed when every target is
+    // a compile-time constant string; the python-side verdict (`serve_verdict`)
+    // then resolves the transitive parent closure through the loaders and hands
+    // their tokens to `eval_parsed`, so `get_unit` can never decline for a
+    // missing source.  A dynamic target (`{% extends var %}`) cannot be resolved
+    // at verdict time, so it is refused here -- python codegen keeps serving it.
+    let mut targets: Vec<String> = Vec::new();
+    let mut dynamic = false;
+    collect_extends_targets(av, &mut targets, &mut dynamic);
+    if dynamic {
+        return ServeVerdict::Refused("dynamic extends target".into());
     }
     ServeVerdict::Supported
 }

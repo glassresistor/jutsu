@@ -463,6 +463,27 @@ fn check_supported<'py>(
     }
 }
 
+/// Slice C-v8b increment B: collect the compile-time constant `{% extends %}`
+/// target literals of a parsed tree, plus whether any Extends node has a
+/// *dynamic* (non-constant) target that verdict resolution cannot follow.
+/// Returns `(targets, dynamic)`; python's `serve_verdict` uses this to resolve
+/// the parent closure through the loaders before granting service.  Parse
+/// errors are reported as empty + not-dynamic -- `check_supported` already
+/// refuses those templates outright, so callers never reach a decision here.
+#[cfg(feature = "pyo3")]
+#[pyfunction]
+fn extends_targets<'py>(ast: &ParsedAst) -> PyResult<(Vec<String>, bool)> {
+    match &ast.outcome {
+        AstOutcome::Ok(av) => {
+            let mut targets: Vec<String> = Vec::new();
+            let mut dynamic = false;
+            eval::collect_extends_targets(av, &mut targets, &mut dynamic);
+            Ok((targets, dynamic))
+        }
+        AstOutcome::LexErr(_) | AstOutcome::PErr(_) => Ok((Vec::new(), false)),
+    }
+}
+
 #[cfg(feature = "pyo3")]
 #[pyfunction]
 fn ping() -> PyResult<String> {
@@ -479,6 +500,7 @@ fn _jutsu(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(compile_ast, m)?)?;
     m.add_function(wrap_pyfunction!(eval_parsed, m)?)?;
     m.add_function(wrap_pyfunction!(check_supported, m)?)?;
+    m.add_function(wrap_pyfunction!(extends_targets, m)?)?;
     m.add_class::<ParsedAst>()?;
     m.add_class::<eval::MacroFunc>()?;
     Ok(())
