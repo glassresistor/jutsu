@@ -35,6 +35,14 @@ PLAN_*.md and ACCEPTED_DIVERGENCES.md). `X` = done, `[ ]` = open.
   public release: tag scheme decision (`vX.Y.Z` matching the crates.io job's
   trigger) and a TestPyPI/PyPI upload step — deliberately not wired until the
   wheel matrix has had a green CI run.
+* [~] **credential-guarded publish wiring** — on branch `ci/complete-pipelines`
+  (pushed; first CI run pending): `publish.yml` now builds wheel+sdist with
+  `twine check`, packs and validates the JS tarball, and gates every registry
+  upload (PyPI, npm, crates.io) behind its secret — without keys the jobs stay
+  green and leave release-ready artifacts instead of failing. `ci.yml` gains an
+  always-on `js` job (`node --test`, no path filter) so the JS pipeline runs on
+  every push/PR next to python. Exit: branch CI green; add PYPI_API_TOKEN /
+  NPM_TOKEN secrets when ready to cut a real release.
 
 ### Engine backlog (post-flip, evidence-gated — do not start without measurements)
 

@@ -168,7 +168,97 @@ jobs:
         run: rustup default stable
       - name: Cache cargo
         uses: Swatinem/rust-cache@v2
-      - name: Publish to crates.io
+      - name: Publish to crates.io (skipped without token)
         env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
-        run: cargo publish -p jutsu-core --locked
+        run: |
+          if [ -z "$CARGO_REGISTRY_TOKEN" ]; then
+            echo "::notice::no CARGO_REGISTRY_TOKEN secret configured; skipping crates.io publish"
+            exit 0
+          fi
+          cargo publish -p jutsu-core --locked
+
+  # ---------------------------------------------------------------------------
+  # Python distribution: build wheel + sdist, validate with twine check, and
+  # upload as artifacts on every run. Actual PyPI upload happens only on a v*
+  # tag AND when the PYPI_API_TOKEN secret is configured; without credentials
+  # the job stays green (build+check prove the release path) instead of failing.
+  # ---------------------------------------------------------------------------
+  pypi:
+    name: Build + check Python dist (publish if token present)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      # Pin Python so the pyo3 build (0.23.x) finds a supported interpreter.
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Set up Rust
+        run: rustup default stable
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+      - name: Install build + check deps
+        run: python -m pip install --upgrade pip maturin twine
+      - name: Build wheel and sdist
+        run: |
+          python -m maturin build --release --locked -o dist
+          python -m maturin sdist --out dist
+      - name: Validate distributions (twine check)
+        run: python -m twine check dist/*
+      - name: Upload distribution artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: python-dist
+          path: dist/
+          if-no-files-found: error
+      - name: Publish to PyPI (tags only, skipped without token)
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          TWINE_USERNAME: __token__
+          TWINE_PASSWORD: ${{ secrets.PYPI_API_TOKEN }}
+        run: |
+          if [ -z "$TWINE_PASSWORD" ]; then
+            echo "::notice::no PYPI_API_TOKEN secret configured; skipping PyPI upload (artifacts above are release-ready)"
+            exit 0
+          fi
+          python -m twine upload --non-interactive dist/*
+
+  # ---------------------------------------------------------------------------
+  # JS package (@jutsu/core): run the node suite, pack a tarball, validate it,
+  # and upload as an artifact. npm publish happens only on a v* tag AND when
+  # NPM_TOKEN is configured; without credentials everything stays green.
+  # ---------------------------------------------------------------------------
+  npm:
+    name: JS package (pack + test; publish if token present)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Run JS suite (no dependencies required)
+        run: bash scripts/build_js.sh
+      - name: Pack tarball and validate contents
+        working-directory: js
+        run: |
+          npm pack --dry-run
+          npm pack
+          ls -la *.tgz
+      - name: Upload package artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: js-package
+          path: js/*.tgz
+          if-no-files-found: error
+      - name: Publish to npm (tags only, skipped without token)
+        if: startsWith(github.ref, 'refs/tags/v')
+        working-directory: js
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          if [ -z "$NODE_AUTH_TOKEN" ]; then
+            echo "::notice::no NPM_TOKEN secret configured; skipping npm publish (tarball above is release-ready)"
+            exit 0
+          fi
+          npm publish --access public

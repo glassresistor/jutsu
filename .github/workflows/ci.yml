@@ -113,6 +113,23 @@ jobs:
         run: python -m pytest --color=yes
 
   # ---------------------------------------------------------------------------
+  # JS layer (@jutsu/core): node --test suite on every push/PR. Zero npm
+  # dependencies (node built-in test runner only) and no path filter, so the
+  # JS pipeline runs alongside python everywhere; the heavier WASM build +
+  # differential stay in e-js-wasm.yml.
+  # ---------------------------------------------------------------------------
+  js:
+    name: "@jutsu/core (node --test)"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Run JS suite
+        run: bash scripts/build_js.sh
+
+  # ---------------------------------------------------------------------------
   # Hotswap jinja2 -> jutsu (decision D-E8): prove `import jinja2` resolves to
   # the jutsu engine.  Dependency-free (no pytest/trio), runs against src/.
   # ---------------------------------------------------------------------------
